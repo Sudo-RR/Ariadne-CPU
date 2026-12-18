@@ -34,13 +34,14 @@ It is not a new model, not trained or fine-tuned, not faster than upstream, and 
 | tokens vs unmodified upstream model | identical on 12/12 test fields; reconstruction within 4.8e-7 |
 | tokens across 1, 2, 4, 8, 12 threads | identical on 12/12 fields |
 | error vs true field (12 synthetic fields) | pooled rel-L1 0.73 % (0.30–2.00 % per field) |
+| 1,232-field evaluation (14 synthetic families + 5 public datasets) | median rel-L1 0.71 % (p95 8.4 %); failure cases documented |
 | file size, 128×128 field | 3,662 B incl. header (17.9×); payload 2,944 B (22.26×) |
 | encode + decode per field | 2.54 s at 4 threads, 2.15 s at 12 (upstream eval path: 2.48 / 2.12 s) |
 | model load / peak memory | 0.28 s / 658 MiB |
 | BF16 on this CPU | ~10× slower than FP32, 97.4–100 % token agreement: not recommended |
 
 Full tables, protocol and the optimisations tried (none adopted: gains were within noise): [`docs/results.md`](docs/results.md).
-Limitations: [`docs/limitations.md`](docs/limitations.md). Design: [`docs/architecture.md`](docs/architecture.md).
+Datasets: [`docs/datasets.md`](docs/datasets.md). Limitations: [`docs/limitations.md`](docs/limitations.md). Design: [`docs/architecture.md`](docs/architecture.md).
 
 ## Install (Windows, CPU only)
 

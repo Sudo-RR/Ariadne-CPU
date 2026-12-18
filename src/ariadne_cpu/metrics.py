@@ -4,7 +4,8 @@ rel_l1 (pooled) = sum |pred - true| / sum |true|  -- the paper's metric (ariadne
                                                     (and over samples with pooled_rel_l1).
 rel_l2          = ||pred - true||_2 / ||true||_2
 mae, max_abs    absolute errors in the same units as the inputs.
-A zero denominator gives None (reported as NA) and the absolute errors still stand.
+A zero denominator gives None (reported as NA) and the absolute errors still stand. For corpus evaluation, where a
+reference can be numerically (not exactly) zero, evaluation.field_row applies a dataset-relative near-zero floor.
 """
 from __future__ import annotations
 

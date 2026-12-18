@@ -15,8 +15,10 @@ dependencies = ["torch>=2.4", "numpy>=1.26", "scipy>=1.11", "einops>=0.7"]
 
 [project.optional-dependencies]
 # dev: tests that compare against the unmodified upstream submodule need its import-time deps (h5py, omegaconf)
-dev = ["pytest>=8", "h5py", "omegaconf", "psutil", "py-cpuinfo", "hypothesis>=6", "ruff>=0.6", "build"]
+dev = ["pytest>=8", "h5py", "omegaconf", "psutil", "py-cpuinfo", "hypothesis>=6", "ruff>=0.6", "build", "matplotlib"]
 demo = ["plotly>=5.20"]
+# public-dataset subsets (HDF5 over HTTP range requests) and evaluation reports
+datasets = ["h5py", "matplotlib"]
 
 [project.scripts]
 ariadne-cpu = "ariadne_cpu.cli:main"
@@ -43,3 +45,5 @@ select = ["E", "F", "W", "B"]
 # HTML / Markdown report templates: long literal lines are clearer than wrapped ones
 "src/ariadne_cpu/demo.py" = ["E501"]
 "src/ariadne_cpu/benchmark.py" = ["E501"]
+"scripts/evaluate_corpus.py" = ["E501"]
+"src/ariadne_cpu/evaluation.py" = ["E501"]

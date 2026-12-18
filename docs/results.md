@@ -113,3 +113,44 @@ The full benchmark was re-run on the same machine with the same protocol
 - **Not reproduced under the pre-set rule: model load**, +23.2 % (0.342 s vs 0.278 s; tolerance 19.9 %). Its samples
   are bimodal (first 7 at the reference level, then a step up; same minimum), consistent with a mid-run change of
   system state. A separate re-measurement of model load alone gave 0.272 s (-2.0 %). The verdict is left as recorded.
+
+## Dataset evaluation (Phase II, step B)
+
+1,232 evaluation fields: 840 synthetic (14 families × 60) and 392 slices of public datasets (PDEBench, The Well),
+described with provenance, licences and distribution classes in [`datasets.md`](datasets.md). Normalisation: one
+affine transform per dataset, fitted on a separate calibration split (208 fields) and applied unchanged. The pilot
+split (110 fields) was used for development; the evaluation split was run once and its thresholds were not tuned.
+Report: `benchmarks/results/datasets/evaluation/report.{md,json}` and `rel_l2_anomaly.png`.
+
+| distribution class | fields | median rel-L1 | p95 rel-L1 | median rel-L2 anomaly |
+|---|---|---|---|---|
+| held-out trajectories of a training dataset (PDEBench CNS M1.0) | 100 | 0.39 % | 0.84 % | 0.77 % |
+| physical systems absent from training (KdV, Burgers, heat, shallow water, diffusion–reaction, Darcy, Gray–Scott) | 712 | 0.70 % | 4.5 % | 1.2 % |
+| unseen synthetic datasets incl. stress tests | 420 | 1.04 % | 26 % | 2.6 % |
+
+`rel-L2 anomaly` = ‖error‖ / ‖field − mean‖ (error relative to the field's variation). The lower error on held-out
+trajectories of a trained dataset is expected; the classes are provenance labels, and these numbers do not by
+themselves establish out-of-distribution generalisation.
+
+Failure cases (all kept in the report):
+
+- **Near-constant fields**: variation of 1e-6…1e-2 (relative) lies below the codec's resolution (~1e-2 in normalised
+  units): rel-L2 anomaly up to ~2,800 while rel-L1 stays at 0.1–3 % because of the offset. A degenerate Burgers sample
+  (two nearly equal plateaus, field range 2e-5) shows the same.
+- **High dynamic range (log-normal)**: with one affine normalisation per dataset, the largest fields reach
+  |y| = 50–14,000 (9 of 60 above the warning level) and lose most structure (rel-L2 anomaly up to 0.99). Pooled
+  rel-L1 over the whole corpus (0.66) is dominated by these fields and is not a meaningful summary.
+- **Multiscale Fourier fields** (energy up to wavenumber 60 on 128 points, i.e. below the 4×4 patch scale):
+  rel-L1 up to 29 % (p95).
+- **Gray–Scott species B**: 5.2 % median rel-L1, rel-L2 anomaly ~8 % (sharp reaction fronts).
+- **Discontinuities** are smeared: per-field max-abs error median 0.83, p95 1.46, max 1.66, for jumps of up to 2
+  (several can overlap).
+
+Metric note: the first full run exposed Gray–Scott B fields with values ~1e-21 (species extinct), giving rel-L1 ~1e18.
+Relative metrics are now NA when the reference norm is below 1e-6 × the dataset's normalisation scale (9 fields; 4
+all-NA, 5 constant fields with only the anomaly metric NA); absolute errors are always reported. The reports were
+re-scored from the cached reconstructions; the model was not re-run.
+
+Performance across the 1,232 fields (12 threads): encode median 0.80 s (p95 0.94), decode median 1.39 s
+(p95 1.60); files 3,723 B median (3,726 B max). Public data: 246.5 MiB transferred by range requests (calibration +
+evaluation); 36 MB of extracted slices cached locally.

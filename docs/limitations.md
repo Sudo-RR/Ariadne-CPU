@@ -8,8 +8,10 @@
   calibration set. The checkpoint was trained on per-dataset z-scored values (|y| up to ~50 in its grid statistics);
   far outside that range the 1,024-level amplitude code saturates. Encode warns above |y| = 50; it never clips. The
   upstream asinh transform is not offered (no 2D grid field used it in training).
-- **Lossy.** Reconstruction error is the model's, not ours: about 0.3–1.8 % relative L1 on the analytical test fields
-  (see `docs/results.md`); sharp features (soliton peaks) carry the largest absolute errors.
+- **Lossy, with a resolution floor.** Median relative L1 is 0.4–1 % across 1,232 evaluation fields, but structure
+  below about 1e-2 of the field's normalised scale is lost (near-constant fields), content finer than a 4×4 patch
+  is lost (multiscale fields: up to ~29 % error), discontinuities are smeared, and fields spanning many orders of
+  magnitude are poorly served by one affine normalisation (log-normal fields). See `docs/results.md`.
 - **FP32 is the reference.** The paper's numbers were produced with BF16 autocast (with FP32 islands) on GPUs; our
   FP32 CPU numbers are not the paper's protocol and are not compared to it. BF16 on CPUs without native BF16
   instructions (such as the Core Ultra 7 155U used here) is about 10× slower than FP32 and changes up to a few
