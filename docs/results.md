@@ -1,0 +1,101 @@
+# Results
+
+All numbers below were measured on one machine and come from files in `benchmarks/results/`:
+`baseline_fp32.{json,csv,md}` (`ariadne-cpu benchmark`), `optim_experiments.json`
+(`scripts/optim_experiments.py`), `profile_t4.txt` (`scripts/profile_cpu.py`) and the Gate A reference run
+(`scripts/reference_upstream.py`). Nothing here is estimated or taken from the paper.
+
+**Setup.** Intel Core Ultra 7 155U (12 cores: 2 P + 8 E + 2 LP-E, 14 threads, 15 W), 32 GB, Windows 11 (build
+26200), on AC power, Balanced power mode; Python 3.11.9, torch 2.16.0+cpu (MKL, oneDNN 3.14), NumPy 2.4.6, SciPy
+1.17.1. Checkpoint `ariadne_final.pt`, SHA256 `6d3738e7…2348bd`; upstream commit `a982ee1`. FP32 unless stated.
+Timing protocol: 5 warm-up + 20 measured runs, thread counts interleaved within each round; medians and p95.
+
+## Parity with the unmodified upstream model
+
+On the 12-field corpus (6 analytical fixtures × 2 parameter seeds, identity normalisation), against upstream's own
+eval path at the same threads and precision:
+
+| quantity | result |
+|---|---|
+| morphology and amplitude ids | identical on 12/12 fields (100.00 % / 100.00 %) |
+| rebuilt latent z vs upstream z | max abs ≤ 7.5e-9 (float32 rounding of the straight-through term) |
+| reconstruction vs upstream | max abs ≤ 4.8e-7 (normalised units); tolerance in tests: atol 1e-5, rtol 1e-4 |
+| geometry / batch tensors | bitwise equal |
+| token ids for 1, 2, 4, 8, 12 threads | identical on 12/12 fields |
+| decode from file in a separate process vs in memory | ≤ 1e-6 |
+
+## Accuracy (codec vs the true field)
+
+| field | seed 0 rel-L1 | seed 0 max abs | seed 1 rel-L1 | seed 1 max abs |
+|---|---|---|---|---|
+| constant | 0.59 % | 6.9e-3 | 0.45 % | 3.2e-3 |
+| near-constant | 0.30 % | 4.2e-3 | 0.39 % | 7.3e-3 |
+| sinusoid | 0.64 % | 2.3e-2 | 0.99 % | 6.7e-2 |
+| asymmetric Gaussian | 1.53 % | 8.6e-3 | 1.60 % | 9.6e-3 |
+| KdV soliton | 1.77 % | 3.9e-2 | 1.84 % | 4.6e-2 |
+| KdV two-soliton | 1.57 % | 8.5e-2 | 2.00 % | 8.2e-2 |
+
+Pooled rel-L1 over the corpus: **0.73 %**. Field amplitudes are O(1) (KdV peaks 0.5–2.4), so max-abs errors are a
+few percent of the peak, located at the soliton crests. These are FP32 CPU numbers on synthetic fields, not the
+paper's evaluation protocol (BF16, public datasets).
+
+## Size
+
+| | bytes | vs 65,536 B float32 field |
+|---|---|---|
+| token payload (1,024 × 23 bit) | 2,944 | 22.26× |
+| whole `.acpu` file (header ~0.7 KB + payload) | 3,654–3,662 | 17.9× |
+| checkpoint (shared, not per field) | 62,049,699 | — |
+
+## Latency (128×128 field)
+
+Per stage at 4 threads (median / p95, seconds):
+
+| stage | median | p95 |
+|---|---|---|
+| model load (SHA256 check + weights-only load + build) | 0.278 | 0.333 |
+| geometry, cold (once per process) | 0.042 | 0.087 |
+| per-field batch build (window + collate) | 0.040 | 0.083 |
+| encode (API, incl. batch build) | 0.895 | 0.984 |
+| decode (API, incl. latent rebuild + scatter) | 1.644 | 1.767 |
+| pack / unpack 1,024 tokens | 0.0002 / 0.0001 | |
+| end to end: encode → write file → read → decode | 2.489 | 2.575 |
+| peak memory, fresh process (load + encode + decode) | 658 MiB | |
+
+Thread sweep (interleaved), seconds, median:
+
+| threads | encode | decode | encode + decode | fields / s | upstream `reconstruct` pipeline |
+|---|---|---|---|---|---|
+| 1 | 1.252 | 2.241 | 3.493 | 0.29 | 3.382 |
+| 2 | 0.826 | 1.619 | 2.445 | 0.41 | 2.445 |
+| 4 | 0.895 | 1.644 | 2.539 | 0.39 | 2.484 |
+| 8 | 0.782 | 1.451 | 2.233 | 0.45 | 2.178 |
+| 12 | 0.759 | 1.390 | 2.149 | 0.47 | 2.118 |
+
+- Our package is as fast as upstream's eval path (within 0–3 %; ours runs encode and decode as two separate calls
+  and rebuilds the latents from ids). It is not a speedup and is not claimed as one.
+- Scaling is weak: 1 → 12 threads gives 1.6×, and 4 threads is no faster than 2. The profile shows decode is
+  dominated by dense matrix multiplies (`addmm` ≈ 67 % of decode, ≈ 47 % of encode) at roughly 120 GFLOP/s, so
+  the limit is the chip (2 performance cores, efficiency cores, 15 W budget), not Python overhead. On this
+  machine the torch default (12 threads) is the fastest setting.
+
+## BF16 (experimental)
+
+Same inputs and CPU, 4 threads, 1 warm-up + 5 runs: encode 8.64 s and decode 17.22 s (medians), about **10× slower
+than FP32** — the 155U has no native BF16 instructions (no AVX512-BF16 / AMX). Token agreement with FP32: morphology
+98.8–100 %, amplitude 97.4–100 %; rel-L1 changes by −0.07 to +0.17 percentage points. BF16 is not recommended on
+this class of CPU.
+
+## Optimisations tried
+
+Measured against the shipped path, 5 + 20 interleaved runs at 4 threads (`optim_experiments.json`):
+
+| variant | encode median | decode median | parity | adopted |
+|---|---|---|---|---|
+| baseline | 0.893 s | 1.660 s | — | — |
+| reuse the fixed grid's collated tensors, fill values only | 0.881 s (−1.4 %) | 1.659 s | bitwise-identical batch | no: within noise (p95 higher) |
+| `torch.set_flush_denormal(True)` | 0.881 s (−1.3 %) | 1.657 s | tokens 100 %, rec diff 0 | no: within noise |
+
+No optimisation was adopted: both gains are inside run-to-run variance. The remaining cost is the model's own dense
+compute (FiLM field on 36,100 point–patch pairs, two 512-wide graph mixers over 12,864 edges); reducing it would mean
+changing the model, which is out of scope.

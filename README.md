@@ -12,8 +12,8 @@ Upstream already runs on CPU (`build_from_checkpoint(ck, "cpu")`, `eval_joint.py
 standalone package with a small dependency set, the packed token file format, an independent decoder, tests against
 the unmodified upstream model, and (in progress) CPU benchmarks and a demo.
 
-> Status: work in progress. Gate A (upstream CPU reference) and Gate B (package, file format, independent decode)
-> are done; benchmarks and the demo follow.
+> Status: work in progress. Gates A–C are done (upstream CPU reference; package, file format and independent decode;
+> parity tests and CPU benchmarks: see [`docs/results.md`](docs/results.md)). The demo follows.
 
 ## Install (Windows, CPU only)
 

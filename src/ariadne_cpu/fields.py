@@ -73,3 +73,30 @@ FIXTURES = {
     "kdv_soliton": kdv_soliton,
     "kdv_two_soliton": kdv_two_soliton,
 }
+
+
+def variant(name: str, seed: int = 0) -> np.ndarray:
+    """Fixture `name`; seed 0 = the default parameters above, seed >= 1 = parameters drawn from a fixed range."""
+    if seed == 0:
+        return FIXTURES[name]()
+    r = np.random.default_rng(1000 + seed)
+    if name == "constant":
+        return constant(float(r.uniform(-2, 2)))
+    if name == "near_constant":
+        return near_constant(float(r.uniform(-2, 2)), eps=1e-4, seed=seed)
+    if name == "sinusoid":
+        return sinusoid(int(r.integers(1, 6)), int(r.integers(1, 6)))
+    if name == "asym_gaussian":
+        return asymmetric_gaussian(*r.uniform([0.2, 0.2, 0.05, 0.1], [0.8, 0.8, 0.12, 0.25]))
+    if name == "kdv_soliton":
+        return kdv_soliton(kappa=float(r.uniform(0.5, 1.0)), x0=float(r.uniform(-12, -4)))
+    if name == "kdv_two_soliton":
+        k1 = float(r.uniform(0.8, 1.1))
+        return kdv_two_soliton(k1=k1, k2=float(r.uniform(0.4, 0.7)), x1=float(r.uniform(-14, -10)),
+                               x2=float(r.uniform(-4, 0)))
+    raise KeyError(name)
+
+
+def corpus(seeds=(0, 1)) -> list[tuple[str, np.ndarray]]:
+    """The fixed benchmark corpus: every fixture at every seed (default: 6 x 2 = 12 fields)."""
+    return [(f"{n}/s{s}", variant(n, s)) for s in seeds for n in FIXTURES]

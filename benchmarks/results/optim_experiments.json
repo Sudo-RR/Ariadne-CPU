@@ -1,0 +1,129 @@
+{
+ "threads": 4,
+ "warmup": 5,
+ "runs": 20,
+ "parity": {
+  "constant/s0": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "near_constant/s0": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "sinusoid/s0": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "asym_gaussian/s0": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "kdv_soliton/s0": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "kdv_two_soliton/s0": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "constant/s1": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "near_constant/s1": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "sinusoid/s1": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "asym_gaussian/s1": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "kdv_soliton/s1": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  },
+  "kdv_two_soliton/s1": {
+   "cached_batch_bitwise": true,
+   "flush_denormal": {
+    "token_agree": 1.0,
+    "rec_max_abs_diff": 0.0
+   }
+  }
+ },
+ "timing": {
+  "baseline": {
+   "encode": {
+    "median": 0.892769500031136,
+    "p95": 0.9124347398756072,
+    "n": 20
+   },
+   "decode": {
+    "median": 1.6598285000072792,
+    "p95": 1.7344593248562887,
+    "n": 20
+   }
+  },
+  "cached_batch": {
+   "encode": {
+    "median": 0.8805219499627128,
+    "p95": 1.0370205098297447,
+    "n": 20
+   },
+   "decode": {
+    "median": 1.6585404500365257,
+    "p95": 1.802965500112623,
+    "n": 20
+   }
+  },
+  "flush_denormal": {
+   "encode": {
+    "median": 0.8812248000176623,
+    "p95": 0.9298210199573077,
+    "n": 20
+   },
+   "decode": {
+    "median": 1.6573009500280023,
+    "p95": 1.7266544699086808,
+    "n": 20
+   }
+  }
+ }
+}

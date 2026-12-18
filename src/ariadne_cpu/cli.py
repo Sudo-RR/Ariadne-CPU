@@ -1,8 +1,9 @@
-"""ariadne-cpu command line: encode / decode / inspect.
+"""ariadne-cpu command line: encode / decode / inspect / benchmark.
 
   ariadne-cpu encode wave.npy wave.acpu --checkpoint ariadne_final.pt [--normalisation affine:<c>,<s> | --fit a.npy ...]
   ariadne-cpu decode wave.acpu reconstruction.npy --checkpoint ariadne_final.pt
   ariadne-cpu inspect wave.acpu
+  ariadne-cpu benchmark --checkpoint ariadne_final.pt --output benchmarks/results/fp32.json
 
 The checkpoint defaults to $ARIADNE_CPU_CHECKPOINT. Inputs are .npy files loaded with allow_pickle=False. Everything
 runs on the CPU; decode makes no network request and needs only the token file and the same checkpoint.
@@ -79,6 +80,18 @@ def cmd_inspect(a):
     print(json.dumps(info, indent=1))
 
 
+def cmd_benchmark(a):
+    from ariadne_cpu import benchmark
+    up = None if a.no_upstream else (a.upstream or benchmark.DEFAULT_UPSTREAM)
+    if up is not None and not (Path(up) / "ariadne" / "joint" / "model.py").is_file():
+        print(f"note: upstream reference not found at {up}; benchmarking without it", file=sys.stderr)
+        up = None
+    rep = benchmark.run(_checkpoint(a), a.output, threads_list=[int(t) for t in a.threads_list.split(",")],
+                        threads=a.threads or 4, warmup=a.warmup, runs=a.runs, upstream=up, bf16=not a.no_bf16,
+                        seeds=[int(s) for s in a.seeds.split(",")])
+    print(f"wrote {a.output} (+ .csv, .md); pooled rel-L1 {rep['accuracy']['pooled_rel_l1']:.5f}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ariadne-cpu", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -107,6 +120,18 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("output")
     model_args(d)
     d.set_defaults(fn=cmd_decode)
+
+    bm = sub.add_parser("benchmark", help="measure latency, thread scaling, accuracy, sizes (JSON + CSV + MD)")
+    bm.add_argument("--output", required=True, help="results .json (a .csv and .md are written next to it)")
+    model_args(bm)
+    bm.add_argument("--threads-list", default="1,2,4,8,12")
+    bm.add_argument("--warmup", type=int, default=5)
+    bm.add_argument("--runs", type=int, default=20)
+    bm.add_argument("--seeds", default="0,1", help="corpus seeds (6 fixtures each)")
+    bm.add_argument("--upstream", default=None, help="upstream checkout for the reference (default: the submodule)")
+    bm.add_argument("--no-upstream", action="store_true")
+    bm.add_argument("--no-bf16", action="store_true")
+    bm.set_defaults(fn=cmd_benchmark)
 
     i = sub.add_parser("inspect", help="print header and sizes of a token file (no model needed)")
     i.add_argument("input")
