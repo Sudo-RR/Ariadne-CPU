@@ -60,6 +60,18 @@ def environment() -> dict:
                cuda_available=torch.cuda.is_available())
     import scipy
     env["scipy"] = scipy.__version__
+    env["torch_cpu_capability"] = torch.backends.cpu.get_cpu_capability()     # ATen kernel dispatch level
+    env["torch_quantized_engines"] = list(torch.backends.quantized.supported_engines)
+    try:
+        from numpy._core._multiarray_umath import __cpu_features__
+        env["numpy_cpu_features"] = sorted(k for k, v in __cpu_features__.items() if v)
+    except ImportError:
+        pass
+    try:                                     # optional; note: py-cpuinfo does not report AVX-VNNI (CPUID leaf 7.1)
+        import cpuinfo
+        env["cpuid_flags"] = sorted(cpuinfo.get_cpu_info().get("flags", []))
+    except Exception:                                                # noqa: BLE001 -- optional diagnostics
+        pass
     try:
         import psutil
         env["physical_cores"] = psutil.cpu_count(logical=False)
@@ -80,7 +92,7 @@ def environment() -> dict:
 def stats(xs) -> dict:
     a = np.asarray(xs, np.float64)
     return dict(n=int(a.size), median=float(np.median(a)), p95=float(np.percentile(a, 95)), min=float(a.min()),
-                mean=float(a.mean()))
+                mean=float(a.mean()), samples=[float(x) for x in a])
 
 
 def timed(fn):
@@ -142,7 +154,7 @@ def peak_rss_subprocess(checkpoint, threads) -> dict | None:
 def run(checkpoint, output, threads_list=(1, 2, 4, 8, 12), threads=4, warmup=5, runs=20, upstream=None,
         bf16=True, seeds=(0, 1), field="sinusoid", bf16_warmup=1, bf16_runs=5, log=print) -> dict:
     checkpoint = str(Path(checkpoint).resolve())
-    rep = dict(schema="ariadne-cpu-benchmark-v1", created=time.strftime("%Y-%m-%dT%H:%M:%S"),
+    rep = dict(schema="ariadne-cpu-benchmark-v2", created=time.strftime("%Y-%m-%dT%H:%M:%S"),
                environment=environment(), protocol=dict(warmup=warmup, runs=runs, threads=threads,
                                                        threads_list=list(threads_list), field=field,
                                                        corpus_seeds=list(seeds), precision="fp32", units="seconds"),
@@ -186,11 +198,14 @@ def run(checkpoint, output, threads_list=(1, 2, 4, 8, 12), threads=4, warmup=5, 
     tmp = Path(tempfile.mkdtemp(prefix="acpu_bench_"))
     for i in range(warmup + runs):
         d1, data = timed(lambda: tokenfile.dumps(enc))
-        d2, _ = timed(lambda: tokenfile.loads(data))
+        d2, _ = timed(lambda data=data: tokenfile.loads(data))
         d3, _ = timed(lambda: tokenfile.write(enc, tmp / "f.acpu"))
         d4, _ = timed(lambda: tokenfile.read(tmp / "f.acpu"))
         if i >= warmup:
-            pk.append(d1); up.append(d2); wr.append(d3); rd.append(d4)
+            pk.append(d1)
+            up.append(d2)
+            wr.append(d3)
+            rd.append(d4)
     lat.update(pack=stats(pk), unpack=stats(up), file_write=stats(wr), file_read=stats(rd))
     rep["file"] = dict(payload_bytes=enc.header["tokens"]["payload_bytes"], file_bytes=len(tokenfile.dumps(enc)),
                        float32_bytes=128 * 128 * 4)
@@ -212,7 +227,7 @@ def run(checkpoint, output, threads_list=(1, 2, 4, 8, 12), threads=4, warmup=5, 
         for t in threads_list:
             torch.set_num_threads(t)
             d1, e = timed(lambda: codec.encode(y))
-            d2, _ = timed(lambda: codec.decode_normalised(e.morph, e.amp))
+            d2, _ = timed(lambda e=e: codec.decode_normalised(e.morph, e.amp))
             d3 = timed(lambda: up_ref.reconstruct(y))[0] if up_ref else None
             if i >= warmup:
                 sweep[t]["encode"].append(d1)
@@ -223,7 +238,7 @@ def run(checkpoint, output, threads_list=(1, 2, 4, 8, 12), threads=4, warmup=5, 
             log(f"[bench]   round {i + 1}/{warmup + runs}")
     torch.set_num_threads(threads)
     rep["thread_sweep"] = {str(t): {k: stats(v) for k, v in d.items() if v} for t, d in sweep.items()}
-    for t, d in rep["thread_sweep"].items():
+    for d in rep["thread_sweep"].values():
         d["ours_encode_plus_decode_median"] = d["encode"]["median"] + d["decode"]["median"]
         d["fields_per_second"] = 1.0 / d["ours_encode_plus_decode_median"]
 
@@ -286,7 +301,7 @@ def run(checkpoint, output, threads_list=(1, 2, 4, 8, 12), threads=4, warmup=5, 
         bt = dict(encode=[], decode=[])
         for i in range(bf16_warmup + bf16_runs):         # bf16 is ~10x slower here: fewer runs, disclosed
             d1, e = timed(lambda: c16.encode(y))
-            d2, _ = timed(lambda: c16.decode_normalised(e.morph, e.amp))
+            d2, _ = timed(lambda e=e: c16.decode_normalised(e.morph, e.amp))
             if i >= bf16_warmup:
                 bt["encode"].append(d1)
                 bt["decode"].append(d2)

@@ -19,6 +19,9 @@
   recorded in each file's header. `--threads` sets a process-wide torch setting.
 - **Latents are rebuilt to float32 rounding, not bitwise.** Upstream's quantized latent carries straight-through
   arithmetic; rebuilding it from the ids differs by ≤ 1e-8, giving reconstruction differences ≤ 1e-6.
+- **No payload checksum (format v1).** The parser rejects malformed headers, wrong lengths, nonzero padding and
+  out-of-range values, but a bit flip inside the payload yields different, valid-looking token ids and decodes without
+  error. An integrity check needs a new format version (planned with the archive format; v1 files stay readable).
 - **Same checkpoint required.** A token file names the checkpoint by SHA256 and is only decoded with that exact file.
   Weights are not bundled (CC BY-NC 4.0); fetch them from the upstream repository.
 - **Measured on one machine.** Benchmarks come from one Windows laptop (Core Ultra 7 155U, 15 W, hybrid P/E cores);

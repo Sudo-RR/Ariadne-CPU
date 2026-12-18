@@ -78,7 +78,9 @@ def measure_field(codec, spec, warmup=1, runs=5):
         t2 = time.perf_counter()
         rec = codec.decode(loaded, dtype=np.float64)
         t3 = time.perf_counter()
-        te.append(t1 - t0); tf.append(t2 - t1); td.append(t3 - t2)
+        te.append(t1 - t0)
+        tf.append(t2 - t1)
+        td.append(t3 - t2)
     return dict(x=x, enc=loaded, data=data, rec=rec, err=metrics.errors(rec, x),
                 encode_s=_med(te), decode_s=_med(td), packio_s=_med(tf), runs=runs, warmup=warmup)
 

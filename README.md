@@ -104,7 +104,7 @@ Specification: `src/ariadne_cpu/tokenfile.py`. The 62 MB checkpoint is shared an
 
 ```bat
 .venv\Scripts\pip install -e .[dev,demo]
-.venv\Scripts\python -m pytest                                  & rem 78 tests (parity tests need the submodule)
+.venv\Scripts\python -m pytest                                  & rem 99 tests (parity tests need the submodule)
 .venv\Scripts\python scripts\reference_upstream.py --out reference   & rem upstream-only CPU reference run
 .venv\Scripts\python scripts\vendor_upstream.py --check              & rem vendored code == pinned upstream
 ```

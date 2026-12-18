@@ -1,0 +1,43 @@
+{
+ "producer": {
+  "ariadne_cpu": "0.1.0.dev0",
+  "module": "ariadne_cpu from git tag v0.1.0-baseline (a516b90), via git worktree + PYTHONPATH",
+  "torch": "2.16.0+cpu",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "threads": 4
+ },
+ "fixtures": {
+  "kdv_soliton_identity": {
+   "file_sha256": "1c93990fc34db64f40a2228930b9e290c364bde12b249c2c0167dfff686dc558",
+   "file_bytes": 3667,
+   "morph_sha256": "34daa362178ae072c7ba68cf23089cf2b054cc3e63be3d1f12d224410923906f",
+   "amp_sha256": "b785825831bdcc7975bc16cd419c1b8049f1742966bc2043a9ae39d4acb4a4a0",
+   "normalisation": {
+    "kind": "identity"
+   },
+   "rec_sha256": "26f2de731e6c866cd5b12c1dd53d051c69b01b078941d2c0844203c6726f1203"
+  },
+  "sinusoid_affine": {
+   "file_sha256": "0f280b6accc027701fd7644ec9146bd1046db521fcd615b58765c3b9d519ba65",
+   "file_bytes": 3681,
+   "morph_sha256": "1279b07ec9e600555bd18b75ad42e4ce73b65896a3f0e9d8c030dedef1dfb4c8",
+   "amp_sha256": "f976dd5f527515f4c33fb42bce19ac0851cd95913ba65242c93b4a67d369e712",
+   "normalisation": {
+    "kind": "affine",
+    "center": 300.0,
+    "scale": 25.0
+   },
+   "rec_sha256": "8361bfeecb70120512f9497669956397fe8aa400338017a2d78782582514cb62"
+  },
+  "asym_gaussian_identity": {
+   "file_sha256": "9dbb334a05d6545573f099d35dcb93db16203328e922931256ba9373fc76f2d9",
+   "file_bytes": 3662,
+   "morph_sha256": "fe07b85ab5a0cc3e8bbe80bf10e7fb16b3e4d60f612e79847e6be253d547af3b",
+   "amp_sha256": "a02f38b05e557a0eccd2da63d86066c586be84ef74738ed72d3b6befe0ecb178",
+   "normalisation": {
+    "kind": "identity"
+   },
+   "rec_sha256": "a557e65cb2f819c029ef63b7890083bedbe1696ec0b81aa92f464f637cb77124"
+  }
+ }
+}

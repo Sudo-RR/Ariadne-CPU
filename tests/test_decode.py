@@ -114,3 +114,12 @@ def test_codebook_buffers_unchanged(codec):
     assert digest() == before
     assert all(t.device.type == "cpu" for t in codec.model.parameters())
     assert not codec.model.training
+
+
+@pytest.mark.parametrize("key,val", [("overlap", 0.7), ("knn", 8), ("patch", 8), ("shape", [128, 64])])
+def test_header_geometry_must_match_decoder(codec, key, val):
+    """A header claiming a different geometry than the decoder's fixed one is refused (Phase II A3 audit)."""
+    enc = codec.encode(FIXTURES["sinusoid"]())
+    enc.header["grid"][key] = val
+    with pytest.raises(ValueError):
+        codec.decode(enc)

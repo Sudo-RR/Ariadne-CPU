@@ -92,7 +92,11 @@ def main():
     for i in range(a.warmup + a.runs):
         for v, (fn, fd) in variants.items():
             torch.set_flush_denormal(fd)
-            t0 = time.perf_counter(); fn(); t1 = time.perf_counter(); dec(); t2 = time.perf_counter()
+            t0 = time.perf_counter()
+            fn()
+            t1 = time.perf_counter()
+            dec()
+            t2 = time.perf_counter()
             torch.set_flush_denormal(False)
             if i >= a.warmup:
                 t[v]["encode"].append(t1 - t0)

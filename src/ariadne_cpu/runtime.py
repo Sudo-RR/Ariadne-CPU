@@ -98,7 +98,8 @@ class Tokenizer:
 
     # ── encode ──────────────────────────────────────────────────────────────
     def encode(self, field, normalisation=None, units: str = "", axes=("axis0", "axis1")) -> Encoded:
-        """field (128, 128) physical values -> Encoded tokens + header. normalisation: Identity() (default) or Affine."""
+        """field (128, 128) physical values -> Encoded tokens + header.
+        normalisation: Identity() (default) or Affine."""
         field = validate_field(field)
         norm = normalisation if normalisation is not None else Identity()
         y = norm.forward(field)
@@ -156,6 +157,10 @@ class Tokenizer:
     def decode(self, enc: Encoded, dtype=np.float32) -> np.ndarray:
         """Encoded -> (128, 128) field in physical units (inverse normalisation in float64, then cast to dtype)."""
         tokenfile.validate_header(enc.header)
+        g, want = enc.header["grid"], geometry.grid_info()
+        for k in ("shape", "patch", "overlap", "knn"):
+            if g[k] != want[k]:
+                raise ValueError(f"token file grid {k}={g[k]!r}, this decoder's fixed geometry has {want[k]!r}")
         sha = enc.header["model"]["checkpoint_sha256"]
         if sha != self.checkpoint_sha256:
             raise ValueError(f"tokens were encoded with checkpoint {sha[:12]}..., this codec has "

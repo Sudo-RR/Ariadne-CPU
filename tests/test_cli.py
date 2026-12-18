@@ -19,7 +19,8 @@ def test_encode_inspect_decode(tmp_path, checkpoint):
     x = 5.0 + 2.0 * FIXTURES["sinusoid"]()
     np.save(tmp_path / "w.npy", x)
     np.save(tmp_path / "cal.npy", x)
-    r = cli("encode", tmp_path / "w.npy", tmp_path / "w.acpu", "--checkpoint", checkpoint, "--fit", tmp_path / "cal.npy",
+    r = cli("encode", tmp_path / "w.npy", tmp_path / "w.acpu", "--checkpoint", checkpoint,
+            "--fit", tmp_path / "cal.npy",
             "--units", "m", "--axes", "x,y", "--threads", "2")
     assert r.returncode == 0, r.stderr
     r = cli("inspect", tmp_path / "w.acpu")

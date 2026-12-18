@@ -15,7 +15,7 @@ dependencies = ["torch>=2.4", "numpy>=1.26", "scipy>=1.11", "einops>=0.7"]
 
 [project.optional-dependencies]
 # dev: tests that compare against the unmodified upstream submodule need its import-time deps (h5py, omegaconf)
-dev = ["pytest>=8", "h5py", "omegaconf", "psutil"]
+dev = ["pytest>=8", "h5py", "omegaconf", "psutil", "py-cpuinfo", "hypothesis>=6", "ruff>=0.6", "build"]
 demo = ["plotly>=5.20"]
 
 [project.scripts]
@@ -30,3 +30,16 @@ include = ["src/", "tests/", "scripts/", "LICENSE", "NOTICE", "PROVENANCE.json",
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["model: needs the official checkpoint", "upstream: needs the upstream submodule and its dev deps"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["src/ariadne_cpu/_upstream", "upstream", "private"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# HTML / Markdown report templates: long literal lines are clearer than wrapped ones
+"src/ariadne_cpu/demo.py" = ["E501"]
+"src/ariadne_cpu/benchmark.py" = ["E501"]

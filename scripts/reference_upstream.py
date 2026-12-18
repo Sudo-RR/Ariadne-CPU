@@ -150,7 +150,8 @@ def main():
         for _ in range(a.repeats - 1):
             _, _, p2, tk2, (_, tr2) = run(y)
             times.append(tr2)
-            same.append(bool(torch.equal(tk2["morph_idx"], tk["morph_idx"]) and torch.equal(tk2["amp_idx"], tk["amp_idx"])
+            same.append(bool(torch.equal(tk2["morph_idx"], tk["morph_idx"])
+                             and torch.equal(tk2["amp_idx"], tk["amp_idx"])
                              and torch.equal(p2, pred)))
         chk["repeat_bitwise_identical"] = same
         chk["reconstruct_s"] = times

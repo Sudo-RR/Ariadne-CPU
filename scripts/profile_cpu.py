@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """torch.profiler breakdown of Ariadne-CPU encode and decode on one 128x128 field (FP32, CPU).
 
-    python scripts/profile_cpu.py --checkpoint upstream/ariadne/weights/ariadne_final.pt --threads 4 --out benchmarks/results/profile_t4.txt
+    python scripts/profile_cpu.py --checkpoint upstream/ariadne/weights/ariadne_final.pt --threads 4 \
+        --out benchmarks/results/profile_t4.txt
 """
 from __future__ import annotations
 

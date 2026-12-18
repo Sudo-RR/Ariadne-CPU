@@ -10,7 +10,6 @@ from __future__ import annotations
 from functools import lru_cache
 
 import numpy as np
-import torch
 
 from ariadne_cpu._upstream.dataloader.region_patches import collate
 from ariadne_cpu._upstream.joint.windows import GRID_BLOCK, KNN, OVERLAP, Grid2DBuilder, collate_windows

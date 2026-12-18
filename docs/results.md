@@ -99,3 +99,17 @@ Measured against the shipped path, 5 + 20 interleaved runs at 4 threads (`optim_
 No optimisation was adopted: both gains are inside run-to-run variance. The remaining cost is the model's own dense
 compute (FiLM field on 36,100 point–patch pairs, two 512-wide graph mixers over 12,864 edges); reducing it would mean
 changing the model, which is out of scope.
+
+## Reproduction (Phase II, step A1)
+
+The full benchmark was re-run on the same machine with the same protocol
+(`benchmarks/results/phase2A_repro_fp32.json`) and compared with rules fixed beforehand
+(`scripts/compare_benchmarks.py`, report `benchmarks/results/phase2A_repro_comparison.md`):
+
+- Deterministic quantities reproduced exactly: file and payload sizes, all accuracy metrics on the 12 fields,
+  100 % token agreement with upstream, identical tokens across 1-12 threads, pooled rel-L1 0.007312.
+- Every inference latency (encode, decode, upstream pipeline at 1/2/4/8/12 threads) and the end-to-end time
+  reproduced within +1.6 % (tolerances 5-33 %). Peak memory 658.8 MiB (was 657.9).
+- **Not reproduced under the pre-set rule: model load**, +23.2 % (0.342 s vs 0.278 s; tolerance 19.9 %). Its samples
+  are bimodal (first 7 at the reference level, then a step up; same minimum), consistent with a mid-run change of
+  system state. A separate re-measurement of model load alone gave 0.272 s (-2.0 %). The verdict is left as recorded.

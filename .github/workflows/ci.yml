@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CKPT_SHA256: 6d3738e7af2680d270db579d7ece4c09bf9b7351f23c75abdbd13820fa2348bd
+  UPSTREAM_COMMIT: a982ee125cff0cd341e9638f27ab65c837f6e191
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install "ruff>=0.6"
+      - run: ruff check .
+
+  # Lightweight: no checkpoint, no upstream submodule. Checkpoint- and upstream-dependent tests skip themselves.
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]      # macos-latest is ARM64 (not the x86-64 target)
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Install CPU torch
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then pip install torch
+          else pip install torch --index-url https://download.pytorch.org/whl/cpu; fi
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -m "not model" -q -rs
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install build && python -m build
+      - name: Install the wheel into a clean venv (runtime deps only)
+        run: |
+          python -m venv /tmp/v
+          /tmp/v/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+          /tmp/v/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/v/bin/ariadne-cpu inspect "$GITHUB_WORKSPACE/tests/data/kdv_soliton_identity.acpu" > /dev/null
+          /tmp/v/bin/python -c "import sys, ariadne_cpu.runtime; bad=[m for m in sys.modules if m.split('.')[0] in ('h5py','omegaconf','ariadne')]; assert not bad, bad"
+
+  # Checkpoint-dependent integration and upstream-parity tests (Linux only). The 62 MB checkpoint is cached by hash
+  # and verified; upstream sources are fetched without their weights directory.
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Upstream sources at the pinned commit (no weights)
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/LeviLingsch/Ariadne.git upstream/ariadne
+          git -C upstream/ariadne sparse-checkout set --no-cone '/*' '!/weights/'
+          git -C upstream/ariadne checkout --detach "$UPSTREAM_COMMIT"
+      - uses: actions/cache@v4
+        id: ckpt
+        with:
+          path: ~/.cache/ariadne/ariadne_final.pt
+          key: ariadne-ckpt-${{ env.CKPT_SHA256 }}
+      - name: Download checkpoint (cache miss only)
+        if: steps.ckpt.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/ariadne
+          curl -fL --retry 3 -o ~/.cache/ariadne/ariadne_final.pt \
+            "https://raw.githubusercontent.com/LeviLingsch/Ariadne/$UPSTREAM_COMMIT/weights/ariadne_final.pt"
+      - name: Verify checkpoint SHA256
+        run: echo "$CKPT_SHA256  $HOME/.cache/ariadne/ariadne_final.pt" | sha256sum -c -
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev,demo]"
+      - run: python scripts/vendor_upstream.py --check
+      - name: All tests (model + upstream parity)
+        env:
+          ARIADNE_CPU_CHECKPOINT: ~/.cache/ariadne/ariadne_final.pt
+        run: ARIADNE_CPU_CHECKPOINT="$HOME/.cache/ariadne/ariadne_final.pt" python -m pytest -q -rs

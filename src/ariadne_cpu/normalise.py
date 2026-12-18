@@ -80,8 +80,9 @@ def from_dict(d: dict):
             raise ValueError(f"bad identity record {d!r}")
         return Identity()
     if d["kind"] == "affine":
-        if set(d) != {"kind", "center", "scale"} or not all(isinstance(d[k], (int, float)) and not isinstance(d[k], bool)
-                                                            for k in ("center", "scale")):
+        numeric = all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool)
+                      for k in ("center", "scale"))
+        if set(d) != {"kind", "center", "scale"} or not numeric:
             raise ValueError(f"bad affine record {d!r}")
         return Affine(float(d["center"]), float(d["scale"]))
     raise ValueError(f"unknown normalisation kind {d['kind']!r}")

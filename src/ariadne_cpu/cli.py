@@ -98,7 +98,7 @@ def cmd_demo(a):
         from ariadne_cpu import demo
         import plotly  # noqa: F401
     except ImportError:
-        raise SystemExit("error: the demo needs plotly: pip install ariadne-cpu[demo]")
+        raise SystemExit("error: the demo needs plotly: pip install ariadne-cpu[demo]") from None
     bj = a.benchmark
     if bj is None:
         cand = Path(__file__).resolve().parents[2] / "benchmarks" / "results" / "baseline_fp32.json"
@@ -148,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     bm.add_argument("--no-bf16", action="store_true")
     bm.set_defaults(fn=cmd_benchmark)
 
-    dm = sub.add_parser("demo", help="run the real pipeline on KdV / sinusoid fields; write one self-contained HTML page")
+    dm = sub.add_parser("demo", help="run the real pipeline on KdV / sinusoid fields; write one HTML page")
     dm.add_argument("--output", default="demo.html")
     model_args(dm)
     dm.add_argument("--runs", type=int, default=5, help="timed runs per field (after 1 warm-up)")

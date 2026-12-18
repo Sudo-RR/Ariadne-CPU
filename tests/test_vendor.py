@@ -44,7 +44,7 @@ def test_whole_files_imports_only(rec):
     assert hashlib.sha256(ve.encode()).hexdigest() == rec["vendored_sha256"]
     ul, vl = up.split("\n"), ve.split("\n")
     assert len(ul) == len(vl)
-    for a, b in zip(ul, vl):
+    for a, b in zip(ul, vl, strict=True):
         if a != b:
             s = b.strip()
             assert s.startswith(("from " + NEW, "import " + NEW)), b

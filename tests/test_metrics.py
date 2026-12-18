@@ -34,7 +34,7 @@ def test_shape_mismatch():
 def test_corpus_deterministic_and_valid():
     a, b = corpus((0, 1)), corpus((0, 1))
     assert [n for n, _ in a] == [n for n, _ in b] and len(a) == 12
-    for (_, x), (_, y) in zip(a, b):
+    for (_, x), (_, y) in zip(a, b, strict=True):
         assert x.shape == (128, 128) and x.dtype == np.float32 and np.isfinite(x).all()
         assert np.array_equal(x, y)
     assert np.array_equal(variant("sinusoid", 0), FIXTURES["sinusoid"]())

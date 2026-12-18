@@ -74,7 +74,8 @@ def unpack(payload: bytes, n: int) -> tuple[np.ndarray, np.ndarray]:
     bits = np.unpackbits(np.frombuffer(payload, np.uint8), bitorder="little")
     if bits[WORD_BITS * n:].any():
         raise TokenFileError("nonzero padding bits")
-    w = bits[:WORD_BITS * n].reshape(n, WORD_BITS).astype(np.int64) @ (np.int64(1) << np.arange(WORD_BITS, dtype=np.int64))
+    weights = np.int64(1) << np.arange(WORD_BITS, dtype=np.int64)
+    w = bits[:WORD_BITS * n].reshape(n, WORD_BITS).astype(np.int64) @ weights
     return w & ((1 << MORPH_BITS) - 1), w >> MORPH_BITS
 
 
@@ -156,7 +157,8 @@ def validate_header(h: dict, expect_shape=(128, 128)) -> None:
 
 def tokens_header(n: int) -> dict:
     return dict(count=int(n), morph_bits=MORPH_BITS, amp_bits=AMP_BITS, word="morph | amp << 13",
-                bit_order="lsb-first", payload_bytes=payload_bytes(n), pad_bits=8 * payload_bytes(n) - WORD_BITS * int(n))
+                bit_order="lsb-first", payload_bytes=payload_bytes(n),
+                pad_bits=8 * payload_bytes(n) - WORD_BITS * int(n))
 
 
 def dumps(enc: Encoded, expect_shape=(128, 128)) -> bytes:
@@ -173,6 +175,15 @@ def _reject_constant(c):
     raise TokenFileError(f"non-finite {c} in header")
 
 
+def _no_duplicate_keys(pairs):
+    d = {}
+    for k, v in pairs:
+        if k in d:
+            raise TokenFileError(f"duplicate header key {k!r}")
+        d[k] = v
+    return d
+
+
 def loads(data: bytes, expect_shape=(128, 128)) -> Encoded:
     if len(data) < PREFIX.size:
         raise TokenFileError("file too short")
@@ -186,9 +197,12 @@ def loads(data: bytes, expect_shape=(128, 128)) -> Encoded:
     if len(data) < PREFIX.size + hl:
         raise TokenFileError("truncated header")
     try:
-        h = json.loads(data[PREFIX.size:PREFIX.size + hl].decode("utf-8"), parse_constant=_reject_constant)
-    except (UnicodeDecodeError, json.JSONDecodeError) as ex:
-        raise TokenFileError(f"header is not UTF-8 JSON: {ex}") from None
+        h = json.loads(data[PREFIX.size:PREFIX.size + hl].decode("utf-8"), parse_constant=_reject_constant,
+                       object_pairs_hook=_no_duplicate_keys)
+    except TokenFileError:
+        raise
+    except (ValueError, RecursionError) as ex:       # JSONDecodeError, UnicodeDecodeError, int-digit limit, nesting
+        raise TokenFileError(f"header is not valid UTF-8 JSON: {type(ex).__name__}: {str(ex)[:200]}") from None
     validate_header(h, expect_shape)
     payload = data[PREFIX.size + hl:]
     if len(payload) != h["tokens"]["payload_bytes"]:
