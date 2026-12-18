@@ -75,3 +75,8 @@ mlruns/
 *.pth
 *.safetensors
 *.log
+
+# Ariadne-CPU generated outputs
+/reference/
+*.acpu
+!tests/data/*.acpu
