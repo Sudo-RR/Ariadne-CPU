@@ -15,7 +15,10 @@ dependencies = ["torch>=2.4", "numpy>=1.26", "scipy>=1.11", "einops>=0.7"]
 
 [project.optional-dependencies]
 # dev: tests that compare against the unmodified upstream submodule need its import-time deps (h5py, omegaconf)
-dev = ["pytest>=8", "h5py", "omegaconf", "psutil", "py-cpuinfo", "hypothesis>=6", "ruff>=0.6", "build", "matplotlib"]
+dev = ["pytest>=8", "h5py", "omegaconf", "psutil", "py-cpuinfo", "hypothesis>=6", "ruff>=0.6", "build", "matplotlib",
+       "zfpy", "pysz", "zstandard", "PyWavelets"]
+# conventional compressors of the (closed) compression comparison
+compression = ["zfpy", "pysz", "zstandard", "PyWavelets"]
 demo = ["plotly>=5.20"]
 # public-dataset subsets (HDF5 over HTTP range requests) and evaluation reports
 datasets = ["h5py", "matplotlib"]
