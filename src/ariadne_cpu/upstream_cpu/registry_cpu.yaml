@@ -1,0 +1,119 @@
+# Ariadne-CPU registry: small synthetic datasets, one per upstream data type, in upstream's registry schema
+# (ariadne/joint/registry.yaml; loaded by ariadne.joint.registry.load_registry via JOINT_REGISTRY). For CPU
+# end-to-end runs of the unmodified upstream workflows. Converters: ariadne_cpu.upstream_cpu.converters.
+version: 1
+defaults:
+  shard_gb: 0.25
+  encoding: {train: f16_affine, val: f32, test: f32, calib: f32}
+  patch: {n_max: [16, 32, 64], base_div: 8, max_depth: 12, knn: 12, n_phases_local: 1, n_phases_shared: 8}
+  stats: {norm: standard, reservoir: 262144, std_eps: 0.0}
+  periodic: null
+  valid_rules: []
+  special: {}
+  verify: []
+  jobs: {queue: cpu, throttle: 1, n_tasks: 1, cpus: 4, mem_gb: 8, time: "00:30:00", tmp_gb: 1, copy_source: false}
+budget: {train_stage_gb: 4, eval_stage_gb: 4, scratch_total_gb: 8, request_tmp_gb: 1, node_tmp_gb: 1}
+groups:
+  grid2d: [cpu_grid2d, cpu_grid2d_heldout]
+  grid3d: [cpu_grid3d]
+  mesh2d: [cpu_mesh2d]
+  surface3d: [cpu_surface3d]
+  volume3d: [cpu_volume3d]
+datasets:
+  cpu_grid2d:
+    type: grid2d
+    role: train
+    kind: grid
+    reader: synthetic
+    converter: "ariadne_cpu.upstream_cpu.converters:SyntheticGrid"
+    source: "synthetic:cpu_grid2d"
+    fields: [u, v]
+    dim: 2
+    grid_shape: [128, 128]
+    n_members: 16
+    n_times: 4
+    split: {rule: ranges, train: [0, 10], val: [10, 12], test: [12, 16]}
+    subsample: {train: {members: all, times: all}, val: {members: all, times: all}, test: {members: all, times: all}}
+    periodic: [false, false]
+    budget_gb: {train: 0.01, val: 0.01, test: 0.01}
+  cpu_grid3d:
+    type: grid3d
+    role: train
+    kind: grid
+    reader: synthetic
+    converter: "ariadne_cpu.upstream_cpu.converters:SyntheticGrid"
+    source: "synthetic:cpu_grid3d"
+    fields: [u]
+    dim: 3
+    grid_shape: [32, 32, 32]
+    n_members: 10
+    n_times: 3
+    split: {rule: ranges, train: [0, 6], val: [6, 7], test: [7, 10]}
+    subsample: {train: {members: all, times: all}, val: {members: all, times: all}, test: {members: all, times: all}}
+    periodic: [false, false, false]
+    budget_gb: {train: 0.01, val: 0.01, test: 0.01}
+  cpu_mesh2d:
+    type: mesh2d
+    role: train
+    kind: points
+    reader: synthetic
+    converter: "ariadne_cpu.upstream_cpu.converters:SyntheticPoints"
+    source: "synthetic:cpu_mesh2d"
+    fields: [u]
+    dim: 2
+    n_points: 3000
+    geometry: per_sample
+    n_members: 10
+    n_times: 3
+    split: {rule: ranges, train: [0, 6], val: [6, 7], test: [7, 10]}
+    subsample: {train: {members: all, times: all}, val: {members: all, times: all}, test: {members: all, times: all}}
+    budget_gb: {train: 0.01, val: 0.01, test: 0.01}
+  cpu_surface3d:
+    type: surface3d
+    role: train
+    kind: points
+    reader: synthetic
+    converter: "ariadne_cpu.upstream_cpu.converters:SyntheticPoints"
+    source: "synthetic:cpu_surface3d"
+    fields: [u]
+    dim: 3
+    n_points: 4000
+    geometry: per_sample
+    n_members: 10
+    n_times: 3
+    split: {rule: ranges, train: [0, 6], val: [6, 7], test: [7, 10]}
+    subsample: {train: {members: all, times: all}, val: {members: all, times: all}, test: {members: all, times: all}}
+    budget_gb: {train: 0.01, val: 0.01, test: 0.01}
+  cpu_volume3d:
+    type: volume3d
+    role: train
+    kind: points
+    reader: synthetic
+    converter: "ariadne_cpu.upstream_cpu.converters:SyntheticPoints"
+    source: "synthetic:cpu_volume3d"
+    fields: [u]
+    dim: 3
+    n_points: 5000
+    geometry: per_sample
+    n_members: 10
+    n_times: 3
+    split: {rule: ranges, train: [0, 6], val: [6, 7], test: [7, 10]}
+    subsample: {train: {members: all, times: all}, val: {members: all, times: all}, test: {members: all, times: all}}
+    budget_gb: {train: 0.01, val: 0.01, test: 0.01}
+  # held-out variant: upstream fine-tunes NEW data as role heldout (few-shot on calib, test never read by fine-tuning)
+  cpu_grid2d_heldout:
+    type: grid2d
+    role: heldout
+    kind: grid
+    reader: synthetic
+    converter: "ariadne_cpu.upstream_cpu.converters:SyntheticGrid"
+    source: "synthetic:cpu_grid2d_heldout"
+    fields: [u, v]
+    dim: 2
+    grid_shape: [128, 128]
+    n_members: 20
+    n_times: 4
+    split: {rule: ranges, test: [0, 4], calib: [4, 20]}
+    subsample: {test: {members: all, times: all}, calib: {members: all, times: all}}
+    periodic: [false, false]
+    budget_gb: {test: 0.01, calib: 0.01}

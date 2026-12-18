@@ -29,4 +29,10 @@
 - **Measured on one machine.** Benchmarks come from one Windows laptop (Core Ultra 7 155U, 15 W, hybrid P/E cores);
   other CPUs will differ, and laptop power limits add run-to-run variance. Linux and macOS are expected to work (pure
   PyTorch/NumPy/SciPy) but were not benchmarked.
-- **Not a new model.** No training, fine-tuning, new codebook, entropy coding of tokens, or GPU path.
+- **CPU training is for small runs.** Upstream training and fine-tuning run on CPU (see `cpu_compatibility.md`), at
+  ~25–40 s per step on a laptop; reproducing the paper's 300,000-step training is out of scope.
+- **Not a storage compressor.** At matched error SZ3 and wavelet coding need about a third of Ariadne's bytes and are
+  ~2,000× faster (see `results.md`).
+- **Our own encode/decode API covers 128×128 2D grids.** Every other upstream geometry (3D grids, meshes, surfaces,
+  volumes) runs on CPU through the upstream pipeline and launcher; `.acpu` v1 stores up to 8,192 morphology codes
+  (the official model), so FSQ-morphology models cannot be saved in it.

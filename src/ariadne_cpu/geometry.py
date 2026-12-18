@@ -55,6 +55,15 @@ def _decode_batch(shape) -> dict:
     return b
 
 
+def local_decoder_inputs(shape=SHAPE):
+    """Phase-A (patch-local) decoding inputs, all geometry: canonical in-patch positions (L, 16, 3) and the
+    (leaf, slot) of every output point, in the same order as decode_ctx's output."""
+    import torch
+    g = builder(shape).geo
+    return (torch.from_numpy(np.ascontiguousarray(g["leaf_pos"])), torch.from_numpy(g["q_leaf"]),
+            torch.from_numpy(g["q_slot"]))
+
+
 def decode_batch(shape=SHAPE) -> dict:
     b = _decode_batch(tuple(shape))
     if any(k in b for k in ENCODER_ONLY):

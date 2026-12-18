@@ -6,6 +6,10 @@ Arbitrary Domains*, [arXiv:2612.19893](https://arxiv.org/abs/2612.19893);
 code and weights: [LeviLingsch/Ariadne](https://github.com/LeviLingsch/Ariadne)).
 Independent project, not affiliated with or endorsed by the Ariadne authors.
 
+Goals (revised specification): (1) run every upstream Ariadne workflow on CPU without CUDA — inference, training,
+fine-tuning, dataset processing, evaluation, checkpoints — see [`docs/cpu_compatibility.md`](docs/cpu_compatibility.md);
+(2) use Ariadne to simulate integrable classical field theories, starting with KdV (in progress).
+
 It encodes a 128×128 scalar field into 1,024 Ariadne tokens, stores them as a true 23-bit-per-patch `.acpu` file
 (2,944 B of payload, 22.26× smaller than float32), and decodes that file in a separate process from the tokens,
 the fixed grid geometry and the official checkpoint alone, on an ordinary laptop CPU.
@@ -35,6 +39,7 @@ It is not a new model, not trained or fine-tuned, not faster than upstream, and 
 | tokens across 1, 2, 4, 8, 12 threads | identical on 12/12 fields |
 | error vs true field (12 synthetic fields) | pooled rel-L1 0.73 % (0.30–2.00 % per field) |
 | 1,232-field evaluation (14 synthetic families + 5 public datasets) | median rel-L1 0.71 % (p95 8.4 %); failure cases documented |
+| vs conventional compressors (same fields, matched rel-L1) | SZ3 and wavelet coding need ~0.35× Ariadne's bytes; ZFP / DCT 1.4–1.7×: Ariadne is a tokenizer, not a competitive compressor |
 | file size, 128×128 field | 3,662 B incl. header (17.9×); payload 2,944 B (22.26×) |
 | encode + decode per field | 2.54 s at 4 threads, 2.15 s at 12 (upstream eval path: 2.48 / 2.12 s) |
 | model load / peak memory | 0.28 s / 658 MiB |
@@ -42,6 +47,22 @@ It is not a new model, not trained or fine-tuned, not faster than upstream, and 
 
 Full tables, protocol and the optimisations tried (none adopted: gains were within noise): [`docs/results.md`](docs/results.md).
 Datasets: [`docs/datasets.md`](docs/datasets.md). Limitations: [`docs/limitations.md`](docs/limitations.md). Design: [`docs/architecture.md`](docs/architecture.md).
+
+## Upstream workflows on CPU
+
+The unmodified upstream scripts run through a launcher that sets paths and installs small platform shims (fork,
+pread, uname, resource on Windows); a small synthetic registry covers all five upstream data types:
+
+```bat
+python -m ariadne_cpu.upstream_cpu.launch -m ariadne.joint.run convert --dataset cpu_grid2d --task 0 --n-tasks 1
+python -m ariadne_cpu.upstream_cpu.launch -m ariadne.joint.run finalize --dataset cpu_grid2d
+python -m ariadne_cpu.upstream_cpu.launch scripts/joint/train_joint.py --datasets cpu_grid2d --out runs/r ^
+    --steps 10 --phase-a-steps 4 --device cpu --precision fp32 --workers grid2d=0,grid3d=0,mesh2d=0,surface3d=0,volume3d=0
+python -m ariadne_cpu.upstream_cpu.launch scripts/joint/eval_joint.py --ckpt runs/r/ckpt_last.pt ^
+    --datasets cpu_grid2d --out eval/r --device cpu --precision fp32
+python -m ariadne_cpu.upstream_cpu.launch --fp32 scripts/joint/finetune_dataset.py --model ariadne ^
+    --dataset cpu_grid2d_heldout --init upstream\ariadne\weights\ariadne_final.pt --out runs/ft --device cpu --workers 0
+```
 
 ## Install (Windows, CPU only)
 
@@ -105,7 +126,7 @@ Specification: `src/ariadne_cpu/tokenfile.py`. The 62 MB checkpoint is shared an
 
 ```bat
 .venv\Scripts\pip install -e .[dev,demo]
-.venv\Scripts\python -m pytest                                  & rem 99 tests (parity tests need the submodule)
+.venv\Scripts\python -m pytest                                  & rem parity / upstream tests need the submodule; -m "not slow" skips the 3.5-min pipeline test
 .venv\Scripts\python scripts\reference_upstream.py --out reference   & rem upstream-only CPU reference run
 .venv\Scripts\python scripts\vendor_upstream.py --check              & rem vendored code == pinned upstream
 ```

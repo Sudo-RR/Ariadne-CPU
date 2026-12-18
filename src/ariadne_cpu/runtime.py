@@ -1,9 +1,11 @@
 """CPU runtime around the official Ariadne checkpoint: load, encode a 128x128 field to tokens, decode tokens.
 
-Encode = upstream JointTokenizer.tokens(batch, use_ctx=True) (phase B, encoder context on), the same call
-reconstruct() makes. Decode = upstream JointTokenizer.decode_ctx(z, geometry) with z rebuilt from the token ids alone:
+Encode = upstream JointTokenizer.tokens(batch, use_ctx=phase == "B"), the same call reconstruct() makes; phase-B
+checkpoints decode with decode_ctx (context decoder), phase-A checkpoints with the patch-local decoder, as upstream.
+Decode = upstream JointTokenizer.decode_ctx(z, geometry) with z rebuilt from the token ids alone:
 
-  morph part  (morph_q.embed[morph_id] / morph_q.scale) * tok.fsq_scale    (CosineVQ output * fsq_scale)
+  morph part  (morph_q.embed[morph_id] / morph_q.scale) * tok.fsq_scale    (CosineVQ output * fsq_scale), or
+              morph_q.indices_to_codes(morph_id) * tok.fsq_scale              (FSQ morphology, e.g. fresh models)
   amp part    amp_q.indices_to_codes(amp_id) * tok.amp_scale              (FSQ dequantisation, rate_distortion.py)
 
 Upstream's own z carries straight-through arithmetic (zn + (q - zn)), so the rebuilt z equals it to a few float32 ULP,
@@ -41,6 +43,26 @@ def sha256_file(path) -> str:
         for blk in iter(lambda: f.read(1 << 20), b""):
             h.update(blk)
     return h.hexdigest()
+
+
+def _numpy_safe_globals():
+    """NumPy array / dtype / scalar reconstructors: data only, no code execution. Upstream training checkpoints
+    (train_joint.py) store NumPy arrays (RNG state, statistics) next to the tensors."""
+    import numpy._core.multiarray as ma
+    g = [ma._reconstruct, ma.scalar, np.ndarray, np.dtype]
+    g += [getattr(np.dtypes, n) for n in dir(np.dtypes) if n.endswith("DType")]
+    return g
+
+
+def load_checkpoint(path):
+    """torch.load with weights_only=True; if the file holds NumPy arrays, retry with ONLY NumPy's array / dtype /
+    scalar reconstructors allow-listed. Arbitrary pickled objects are never loaded."""
+    import pickle
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except pickle.UnpicklingError:
+        with torch.serialization.safe_globals(_numpy_safe_globals()):
+            return torch.load(path, map_location="cpu", weights_only=True)
 
 
 def validate_field(field, shape=geometry.SHAPE) -> np.ndarray:
@@ -86,10 +108,10 @@ class Tokenizer:
             if int(threads) < 1:
                 raise ValueError("threads must be >= 1")
             torch.set_num_threads(int(threads))
-        ck = torch.load(path, map_location="cpu", weights_only=True)    # tensors and plain containers only
+        ck = load_checkpoint(path)
         model = build_from_checkpoint(ck, "cpu")
-        if model.phase != "B":
-            raise ValueError(f"expected a phase-B (context decoder) checkpoint, got phase {model.phase!r}")
+        if model.phase not in ("A", "B"):
+            raise ValueError(f"unknown checkpoint phase {model.phase!r}")
         for t in list(model.parameters()) + list(model.buffers()):
             if t.device.type != "cpu":
                 raise RuntimeError(f"model tensor on {t.device}")
@@ -111,7 +133,7 @@ class Tokenizer:
                           "amplitude code may saturate; consider an Affine normalisation", stacklevel=2)
         b = geometry.encode_batch(y)
         with torch.no_grad(), precision_mode(self.precision, CPU):
-            tk = self.model.tokens(b, use_ctx=True, grad=False)
+            tk = self.model.tokens(b, use_ctx=(self.model.phase == "B"), grad=False)
         morph = tk["morph_idx"].to(torch.int64).numpy().copy()
         amp = tk["amp_idx"].to(torch.int64).numpy().copy()
         header = dict(
@@ -138,7 +160,13 @@ class Tokenizer:
                            or ai.max() >= tok.amp_L):
             raise ValueError("token id out of the checkpoint's range")
         with torch.no_grad():
-            zm = (tok.morph_q.embed[mi] / tok.morph_q.scale) * tok.fsq_scale
+            mq = tok.morph_q
+            if hasattr(mq, "embed"):                  # learned cosine-VQ codebook (the official checkpoint)
+                zm = (mq.embed[mi] / mq.scale) * tok.fsq_scale
+            elif hasattr(mq, "indices_to_codes"):     # FSQ morphology (upstream's default for a fresh model)
+                zm = mq.indices_to_codes(mi).reshape(-1, tok.nm).float() * tok.fsq_scale
+            else:
+                raise NotImplementedError(f"morphology quantizer {type(mq).__name__} is not supported")
             za = tok.amp_q.indices_to_codes(ai).reshape(-1, 1).float() * tok.amp_scale
         return torch.cat([zm.float(), za], dim=-1)
 
@@ -149,7 +177,12 @@ class Tokenizer:
         if z.shape[0] != b["leaf_logh"].shape[0]:
             raise ValueError(f"{z.shape[0]} tokens, the grid has {b['leaf_logh'].shape[0]} patches")
         with torch.no_grad(), precision_mode(self.precision, CPU):
-            out, _ = self.model.decode_ctx(z, b, chunk=1 << 18)
+            if self.model.phase == "B":
+                out, _ = self.model.decode_ctx(z, b, chunk=1 << 18)
+            else:                                  # phase A: the patch-local decoder (upstream reconstruct, phase A)
+                pos, q_leaf, q_slot = geometry.local_decoder_inputs()
+                rec, _, _ = self.model.decode_local(z, pos, gate=None)
+                out = rec[q_leaf, q_slot]
         grid = np.empty(math.prod(geometry.SHAPE), np.float64)
         grid[geometry.scatter_index()] = out.double().numpy()
         return grid.reshape(geometry.SHAPE)
