@@ -16,7 +16,6 @@ tests are "unseen_dataset". These labels say what the data is, not how well the 
 """
 from __future__ import annotations
 
-import itertools
 import math
 
 import numpy as np
@@ -42,24 +41,7 @@ def mesh(extent):
 # ──────────────────────────────────────────────────────────────────────────────
 # exact solutions (float64)
 # ──────────────────────────────────────────────────────────────────────────────
-def kdv_n_soliton(x, t, kappas, x0s):
-    """Hirota N-soliton of u_t + 6uu_x + u_xxx = 0: tau = sum_S c_S exp(sum_{i in S} eta_i),
-    eta_i = 2 k_i (x - 4 k_i^2 t - x_i), c_S = prod_{i<j in S} ((k_i - k_j)/(k_i + k_j))^2, u = 2 (log tau)_xx.
-    tau_x, tau_xx are exact sums (d/dx of exp(sum eta) = K_S exp, K_S = sum 2 k_i); exponents are max-shifted."""
-    k = np.asarray(kappas, np.float64)
-    xs = np.asarray(x0s, np.float64)
-    n = len(k)
-    terms = []
-    for r in range(n + 1):
-        for S in itertools.combinations(range(n), r):
-            logc = sum(2 * math.log(abs(k[i] - k[j]) / (k[i] + k[j])) for i, j in itertools.combinations(S, 2))
-            E = sum(2 * k[i] * (x - 4 * k[i] ** 2 * t - xs[i]) for i in S) if S else np.zeros_like(x)
-            terms.append((E + logc, float(sum(2 * k[i] for i in S))))
-    M = np.max([e for e, _ in terms], axis=0)
-    tau = sum(np.exp(e - M) for e, _ in terms)
-    tx = sum(K * np.exp(e - M) for e, K in terms)
-    txx = sum(K * K * np.exp(e - M) for e, K in terms)
-    return 2 * (txx / tau - (tx / tau) ** 2)
+from ariadne_cpu.physics.kdv import n_soliton as kdv_n_soliton  # noqa: E402  (moved to the physics package)
 
 
 def burgers_cole_hopf(x, t, ks, positions, nu):
