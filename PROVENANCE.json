@@ -1,0 +1,111 @@
+{
+ "upstream": "https://github.com/LeviLingsch/Ariadne",
+ "commit": "a982ee125cff0cd341e9638f27ab65c837f6e191",
+ "license": "MIT (code); weights CC BY-NC 4.0, not vendored",
+ "rule": "imports rewritten 'ariadne.' -> 'ariadne_cpu._upstream.'; nothing else changed",
+ "files": [
+  {
+   "kind": "whole",
+   "upstream": "ariadne/joint/model.py",
+   "vendored": "src/ariadne_cpu/_upstream/joint/model.py",
+   "upstream_sha256": "6e9882fb4680daafe2f7f5fc4c98f6e39bd6ba74f457efb248675c7fa7d8e513",
+   "vendored_sha256": "6eae0e0167d8603fbdad39ad7b77ed783a2593fbd7425d8445e8bd992c7b33c8"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/joint/vq.py",
+   "vendored": "src/ariadne_cpu/_upstream/joint/vq.py",
+   "upstream_sha256": "9cd084ea78633552bcf46a3240ae7ffde27d83603dcfd393cc188a51a1d74ce3",
+   "vendored_sha256": "9cd084ea78633552bcf46a3240ae7ffde27d83603dcfd393cc188a51a1d74ce3"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/joint/ibq.py",
+   "vendored": "src/ariadne_cpu/_upstream/joint/ibq.py",
+   "upstream_sha256": "0e263c3b9678805a36e67d8189a270a05783bff6fcd07b4b1a9da5b94fd33f71",
+   "vendored_sha256": "0e263c3b9678805a36e67d8189a270a05783bff6fcd07b4b1a9da5b94fd33f71"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/joint/continuous.py",
+   "vendored": "src/ariadne_cpu/_upstream/joint/continuous.py",
+   "upstream_sha256": "3890f215eee64036daf23d6635fcf4739d7a17b67b852c2658442331b4b3bdd6",
+   "vendored_sha256": "3890f215eee64036daf23d6635fcf4739d7a17b67b852c2658442331b4b3bdd6"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/model/patch_context_decoder.py",
+   "vendored": "src/ariadne_cpu/_upstream/model/patch_context_decoder.py",
+   "upstream_sha256": "37273c255a43b1cc158cc42ee7153e9ee491e8306808bf92bcd26fe98133c084",
+   "vendored_sha256": "dcc0b41d7a0f391ac4f3071bf3c592abf6dfaa81dd1529c4cb7c0bab585ed011"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/model/patch_encoder_context.py",
+   "vendored": "src/ariadne_cpu/_upstream/model/patch_encoder_context.py",
+   "upstream_sha256": "6c99a83158dbc326c713af6e69caf49eaff88432c751da0d6d654529477fe9b3",
+   "vendored_sha256": "5b33413c8c615e9586ffb404800dcdde37c5f416e90c49eadb54b55f3b7ea6a7"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/model/patch_gnn_ae.py",
+   "vendored": "src/ariadne_cpu/_upstream/model/patch_gnn_ae.py",
+   "upstream_sha256": "a85cc0fc6c049f79babf0bcd636f5b3b9b1511e1c22fa5e59613a9c447961bc9",
+   "vendored_sha256": "f1b708c1e87e620b64fb8e640fcd0234a9cdded5e2d04a06ec896cb1fa28f367"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/model/mixed_precision.py",
+   "vendored": "src/ariadne_cpu/_upstream/model/mixed_precision.py",
+   "upstream_sha256": "187ff58fd9ed05946d376432a5607340aa629e051edce7974d373fdca25e9a81",
+   "vendored_sha256": "187ff58fd9ed05946d376432a5607340aa629e051edce7974d373fdca25e9a81"
+  },
+  {
+   "kind": "whole",
+   "upstream": "ariadne/model/building_blocks/quantizers/fsq_quant.py",
+   "vendored": "src/ariadne_cpu/_upstream/model/building_blocks/quantizers/fsq_quant.py",
+   "upstream_sha256": "b7ada016f31476cdfced6f5254fc9c0cf81d97b0c0f72567d759320156a2307a",
+   "vendored_sha256": "b7ada016f31476cdfced6f5254fc9c0cf81d97b0c0f72567d759320156a2307a"
+  },
+  {
+   "kind": "extract",
+   "upstream": "ariadne/dataloader/region_patches.py",
+   "vendored": "src/ariadne_cpu/_upstream/dataloader/region_patches.py",
+   "upstream_sha256": "9f4b954c2ef15a9448f420fd91b527dedf0dbf9e91383822576f41efd90532ca",
+   "vendored_sha256": "ca342d3a5b2727ebff27e15166a131e9aec4705382ba56b4b4b70f0c220c8081",
+   "definitions": {
+    "_pad3": "9b4f688ff899ade9bed48fbef767e7c24f5a8b1368c32c4e1cf01abbef65f876",
+    "TIE_RTOL": "2945244ab278ea65adda83c74e21790957cf17f4eecbf9f9c3cf58cb64efe1de",
+    "knn_edges": "d974a64e6d9f26213d373148bc5d8db1553a5fc4bc4341ebace416149febd035",
+    "pou_pairs": "23a5deb7446dbb6e42b3e2f547e96a866a15926ae6cff13b5253164d57900efb",
+    "context_needs": "de38856533c3ed528bc3fe8004ba8633364e83dd86cc6b0c688bc6840c251c07",
+    "complete_leaves": "889d3845541e266c6dd5c2b13eca858538123b2fdf1c172bd7bc6d85773ab6c5",
+    "patch_positions": "635af1dbc5c64adf8f6a14f295a6538400a10122fdfb7e51e42b81286c664b92",
+    "GridLeaves": "9aefbe54c1ef92852d0871bb7f8b980105d2f17571f52522c0714600ea7fdeb0",
+    "grid_leaves": "b2d3dbf8ee52d64c2e47d05ab5226a8250c5d95fb82a2fdf0479bb5c935347b0",
+    "leaves_geometry": "cd52894bd94c2f426c62951e44159353123d72c65d0794efbd0f8991f3c41db5",
+    "with_values": "3260a678bc2d48b34462009160e4634af92c5146d1eb4a8a680c89b6255399d3",
+    "_LEAF_IDX": "bd5f9b3c47ace4981497db0975a55f46823b4b0049b472e99ee1bc07c6d6de49",
+    "_PT_IDX": "9ade455d7ad5f59ef1c81fe21999a8ac6013edbcce0b7f97b476ae3a593b2d2e",
+    "collate": "56910f55094d5db412dca04c9aeb71f27e4fee77875bf842e170da3224167092",
+    "to_device": "1edebc191fa743aa0a77b11e18f4f5fd5e11c220ce7a114d92d201a2470a7b72"
+   }
+  },
+  {
+   "kind": "extract",
+   "upstream": "ariadne/joint/windows.py",
+   "vendored": "src/ariadne_cpu/_upstream/joint/windows.py",
+   "upstream_sha256": "62f1836881cf3c4e1531253845629f2c80e87a7fdd2a0c2887b99bf73b8101cd",
+   "vendored_sha256": "80b55ada6c58cc184123c322df426723907e833558f8c069911ac5132946a1ae",
+   "definitions": {
+    "OVERLAP": "1ee9c25880b04817f48702b55bb55e6752de30a52c722f95628d8fb0d5176c1f",
+    "KNN": "82cbc0751abd1aebfe868742593aaaf2184746deefb9d2ac3c55f92489ee1fb2",
+    "GRID_BLOCK": "e3e495cfb6ef0a6b349cba74f1454899d73c0ec5e961fc7210fc17acd5b8874e",
+    "finish": "e964ad410d5ffb4f63055f3f13370f58e4ef7b48146db9b5957c548cbf36eb18",
+    "shift_geometry": "0b4e8efbdd311d18db80ec33040d0baa93557ce46edc20bda414422c124ab140",
+    "collate_windows": "59c81d4ace0ab991a9e2dedfe125d264fb4d88e2d1c5abcf1a5e9ec0ca1797ad",
+    "Grid2DBuilder": "f3c52b2d41e5fdcaba1dd02afd6d24c809021ce8dabb43986929bb3971d69ed0"
+   }
+  }
+ ]
+}

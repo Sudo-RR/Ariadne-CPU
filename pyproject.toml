@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ariadne-cpu"
+version = "0.1.0.dev0"
+description = "CPU-first codec, 23-bit token files and benchmarks for the published Ariadne scientific field tokenizer"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+# Install torch from the CPU wheel index first (see README); no CUDA dependency.
+dependencies = ["torch>=2.4", "numpy>=1.26", "scipy>=1.11", "einops>=0.7"]
+
+[project.optional-dependencies]
+# dev: tests that compare against the unmodified upstream submodule need its import-time deps (h5py, omegaconf)
+dev = ["pytest>=8", "h5py", "omegaconf", "psutil"]
+
+[project.scripts]
+ariadne-cpu = "ariadne_cpu.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ariadne_cpu"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/", "tests/", "scripts/", "LICENSE", "NOTICE", "PROVENANCE.json", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["model: needs the official checkpoint", "upstream: needs the upstream submodule and its dev deps"]

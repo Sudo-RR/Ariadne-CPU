@@ -1,0 +1,17 @@
+Ariadne-CPU
+Copyright (c) 2026 Rithwik Ranganathan
+
+This project vendors source code from Ariadne (https://github.com/LeviLingsch/Ariadne), commit
+a982ee125cff0cd341e9638f27ab65c837f6e191, Copyright (c) 2026 Levi Lingsch, Sepehr Mousavi, Laura De Lorenzis,
+Siddhartha Mishra, released under the MIT License. The vendored files live in src/ariadne_cpu/_upstream/; the only
+change is the rewrite of `ariadne.` import paths (PROVENANCE.json lists every file with SHA256 hashes, and
+scripts/vendor_upstream.py --check reproduces them).
+
+The pretrained Ariadne weights (weights/ariadne_final.pt) are NOT included. They are licensed by their authors under
+CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/): non-commercial use only, with attribution. Outputs
+produced with those weights (token files, reconstructions, figures) are subject to the weights' licence terms.
+
+This project is not affiliated with or endorsed by the Ariadne authors.
+
+Paper: L. Lingsch, S. Mousavi, L. De Lorenzis, S. Mishra, "Ariadne: Discrete Tokenization for the Physical Sciences
+on Arbitrary Domains", arXiv:2612.19893 (2026).

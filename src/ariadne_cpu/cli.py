@@ -1,0 +1,128 @@
+"""ariadne-cpu command line: encode / decode / inspect.
+
+  ariadne-cpu encode wave.npy wave.acpu --checkpoint ariadne_final.pt [--normalisation affine:<c>,<s> | --fit a.npy ...]
+  ariadne-cpu decode wave.acpu reconstruction.npy --checkpoint ariadne_final.pt
+  ariadne-cpu inspect wave.acpu
+
+The checkpoint defaults to $ARIADNE_CPU_CHECKPOINT. Inputs are .npy files loaded with allow_pickle=False. Everything
+runs on the CPU; decode makes no network request and needs only the token file and the same checkpoint.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+
+def _checkpoint(a) -> str:
+    ck = a.checkpoint or os.environ.get("ARIADNE_CPU_CHECKPOINT")
+    if not ck:
+        raise SystemExit("error: pass --checkpoint or set ARIADNE_CPU_CHECKPOINT")
+    return ck
+
+
+def _codec(a):
+    from ariadne_cpu.runtime import Tokenizer
+    return Tokenizer.from_checkpoint(_checkpoint(a), threads=a.threads, precision=a.precision,
+                                     allow_unknown_checkpoint=a.allow_unknown_checkpoint)
+
+
+def _load_npy(path) -> np.ndarray:
+    return np.load(path, allow_pickle=False)
+
+
+def cmd_encode(a):
+    from ariadne_cpu import normalise
+    x = _load_npy(a.input)
+    if a.fit:
+        norm = normalise.Affine.fit(_load_npy(p) for p in a.fit)
+    else:
+        norm = normalise.parse(a.normalisation)
+    codec = _codec(a)
+    t0 = time.perf_counter()
+    enc = codec.encode(x, normalisation=norm, units=a.units, axes=tuple(a.axes.split(",")))
+    dt = time.perf_counter() - t0
+    n = codec.save(enc, a.output)
+    print(f"encoded {a.input} {x.shape} -> {a.output}: {enc.n_tokens} tokens, {enc.header['tokens']['payload_bytes']} "
+          f"payload bytes, {n} bytes on disk; normalisation {norm.to_dict()}; encode {dt:.3f} s")
+
+
+def cmd_decode(a):
+    from ariadne_cpu.tokenfile import read
+    enc = read(a.input)
+    codec = _codec(a)
+    t0 = time.perf_counter()
+    rec = codec.decode(enc)
+    dt = time.perf_counter() - t0
+    np.save(a.output, rec, allow_pickle=False)
+    print(f"decoded {a.input} -> {a.output}: {rec.shape} {rec.dtype}; decode {dt:.3f} s")
+
+
+def cmd_inspect(a):
+    from ariadne_cpu.tokenfile import read
+    p = Path(a.input)
+    enc = read(p)
+    h = enc.header
+    size = p.stat().st_size
+    raw = int(np.prod(h["grid"]["shape"])) * 4
+    info = dict(file=str(p), file_bytes=size, payload_bytes=h["tokens"]["payload_bytes"],
+                header_bytes=size - h["tokens"]["payload_bytes"],
+                ratio_vs_float32_payload=raw / h["tokens"]["payload_bytes"], ratio_vs_float32_file=raw / size,
+                tokens=enc.n_tokens, unique_morph=int(np.unique(enc.morph).size),
+                unique_amp=int(np.unique(enc.amp).size), amp_range=[int(enc.amp.min()), int(enc.amp.max())],
+                header=h)
+    print(json.dumps(info, indent=1))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="ariadne-cpu", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def model_args(p):
+        p.add_argument("--checkpoint", help="official ariadne_final.pt (default $ARIADNE_CPU_CHECKPOINT)")
+        p.add_argument("--threads", type=int, default=None, help="torch CPU threads (default: torch's)")
+        p.add_argument("--precision", choices=["fp32", "bf16"], default="fp32", help="bf16 is experimental")
+        p.add_argument("--allow-unknown-checkpoint", action="store_true",
+                       help="load a checkpoint whose SHA256 is not the official one (still weights_only)")
+
+    e = sub.add_parser("encode", help="field .npy -> token file .acpu")
+    e.add_argument("input")
+    e.add_argument("output")
+    model_args(e)
+    g = e.add_mutually_exclusive_group()
+    g.add_argument("--normalisation", default="identity", help="identity | affine:<center>,<scale>")
+    g.add_argument("--fit", nargs="+", metavar="NPY", help="fit an affine normalisation on these calibration arrays")
+    e.add_argument("--units", default="", help="physical units of the field (stored in the header)")
+    e.add_argument("--axes", default="axis0,axis1", help="names of array axis 0 and 1, e.g. x,t")
+    e.set_defaults(fn=cmd_encode)
+
+    d = sub.add_parser("decode", help="token file .acpu -> reconstruction .npy (physical units, float32)")
+    d.add_argument("input")
+    d.add_argument("output")
+    model_args(d)
+    d.set_defaults(fn=cmd_decode)
+
+    i = sub.add_parser("inspect", help="print header and sizes of a token file (no model needed)")
+    i.add_argument("input")
+    i.set_defaults(fn=cmd_inspect)
+    return ap
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
+    try:
+        a.fn(a)
+    except (ValueError, TypeError, FileNotFoundError) as ex:
+        print(f"error: {ex}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
