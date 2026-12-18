@@ -1,0 +1,3 @@
+[submodule "upstream/ariadne"]
+	path = upstream/ariadne
+	url = https://github.com/LeviLingsch/Ariadne.git
