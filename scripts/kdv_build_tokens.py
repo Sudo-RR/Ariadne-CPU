@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--val", type=int, default=20)
     ap.add_argument("--test", type=int, default=30)
     ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--manifest", default=None, help="write {split/file: sha256 of the token ids} (platform checks)")
     a = ap.parse_args()
     codec = Tokenizer.from_checkpoint(a.checkpoint, threads=a.threads)
     norm = token_data.calibration_normalisation()
@@ -34,6 +35,16 @@ def main():
     for split, n, nw in (("val", a.val, 6), ("test", a.test, 8), ("train", a.train, 6)):
         token_data.build(codec, norm, split, n, nw, a.cache)
         print(f"[tokens] {split} done, {time.perf_counter() - t0:.0f} s", flush=True)
+    if a.manifest:
+        import hashlib
+        import numpy as np
+        man = {}
+        for f in sorted(Path(a.cache).rglob("*.npz")):
+            with np.load(f, allow_pickle=False) as z:
+                h = hashlib.sha256(z["morph"].astype("<i2").tobytes() + z["amp"].astype("<i2").tobytes()).hexdigest()
+            man[f.relative_to(a.cache).as_posix()] = h
+        Path(a.manifest).write_text(json.dumps(dict(normalisation=norm.to_dict(), tokens=man), indent=1))
+        print(f"[tokens] manifest of {len(man)} trajectories -> {a.manifest}", flush=True)
 
 
 if __name__ == "__main__":

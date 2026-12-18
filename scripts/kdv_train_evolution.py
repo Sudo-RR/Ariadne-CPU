@@ -58,10 +58,16 @@ def main():
     ap.add_argument("--depth", type=int, default=8)
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--max-minutes", type=float, default=None,
+                    help="time budget: cosine learning rate over WALL TIME (3 %% warm-up) and stop before the budget "
+                         "ends (--epochs becomes an upper bound); for runners with a job time limit")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.manual_seed(a.seed)
     torch.set_num_threads(a.threads)
+    import platform
+    env = dict(platform=platform.platform(), processor=platform.processor(), python=platform.python_version(),
+               torch=torch.__version__, threads=torch.get_num_threads())
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     codec = Tokenizer.from_checkpoint(a.checkpoint, threads=a.threads)
@@ -74,7 +80,14 @@ def main():
     n_params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     steps_per_epoch = math.ceil(len(xtr) / a.batch)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * steps_per_epoch)
+    budget = None if a.max_minutes is None else 60.0 * a.max_minutes
+    sched = (torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * steps_per_epoch)
+             if budget is None else None)
+
+    def time_lr(elapsed):                          # warm-up then cosine to 2 % of the peak over the wall-time budget
+        f = min(1.0, elapsed / budget)
+        warm = min(1.0, elapsed / (0.03 * budget))
+        return a.lr * warm * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * f)))
     with torch.no_grad():
         persistence = dict(mse=float(((xva - yva) ** 2).mean()), **token_agreement(q, xva, yid_va))
     print(f"[evo] {n_params:,} parameters; persistence baseline on val: {persistence}", flush=True)
@@ -89,8 +102,13 @@ def main():
             loss = ((model(xtr[idx]) - ytr[idx]) ** 2).mean()
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            opt.step()
-            sched.step()
+            if budget is None:
+                opt.step()
+                sched.step()
+            else:
+                for gp in opt.param_groups:
+                    gp["lr"] = time_lr(time.perf_counter() - t0)
+                opt.step()
             tl += loss.item() * len(idx)
         model.eval()
         with torch.no_grad():
@@ -103,10 +121,21 @@ def main():
             best = vl
             torch.save(dict(state=model.state_dict(), width=a.width, depth=a.depth, epoch=ep + 1, val_mse=vl),
                        out / "best.pt")
+        torch.save(dict(state=model.state_dict(), width=a.width, depth=a.depth, epoch=ep + 1, val_mse=vl),
+                   out / "last.pt")
+        (out / "train.json").write_text(json.dumps(dict(args=vars(a), n_params=n_params, env=env,
+                                                        persistence_val=persistence, history=hist, best_val_mse=best,
+                                                        finished=False), indent=1))
         if (ep + 1) % 10 == 0 or ep == 0:
             print(f"[evo] epoch {ep + 1}: train {tl / len(xtr):.5f} val {vl:.5f} | morph {ag['morph']:.3f} amp "
                   f"{ag['amp']:.3f} |dA| {ag['amp_abs_dlevel']:.2f} | {time.perf_counter() - t0:.0f} s", flush=True)
-    rec = dict(args=vars(a), n_params=n_params, persistence_val=persistence, history=hist, best_val_mse=best)
+        if budget is not None:
+            spent = time.perf_counter() - t0
+            if spent + (spent / (ep + 1)) * 1.2 > budget:             # the next epoch would not fit
+                print(f"[evo] time budget reached after epoch {ep + 1} ({spent / 60:.1f} min)", flush=True)
+                break
+    rec = dict(args=vars(a), n_params=n_params, env=env, persistence_val=persistence, history=hist, best_val_mse=best,
+               finished=True)
     (out / "train.json").write_text(json.dumps(rec, indent=1))
     print(f"[evo] done; best val MSE {best:.5f} (persistence {persistence['mse']:.5f})", flush=True)
 

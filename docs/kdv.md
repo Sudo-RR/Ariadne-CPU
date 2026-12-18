@@ -74,5 +74,10 @@ learnability.
 4. Seam corrections (see stride benchmark) once the model error approaches the seam error.
 5. Ablations of the physics priors E2/E3 once a model is good enough for differences to be measurable.
 
+Long runs on GitHub's free CPU runners: workflow `KdV evolution training (CPU, long)` (`.github/workflows/train-kdv.yml`,
+manual dispatch) rebuilds the token dataset on the runner and trains for a wall-time budget (`--max-minutes`, cosine
+learning rate over time); model, training curve, log and a token manifest (to compare with
+`benchmarks/results/kdv_evolution/token_manifest_laptop.json`) are run artifacts.
+
 Reproduce: `scripts/kdv_build_tokens.py` (≈ 36 min), `scripts/kdv_train_evolution.py --width 32 --depth 6
 --epochs 80`, `scripts/kdv_evaluate_rollouts.py --model <best.pt> --n 10`, `scripts/kdv_plot_example.py <out>`.

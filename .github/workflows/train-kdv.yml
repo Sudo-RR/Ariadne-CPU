@@ -1,0 +1,73 @@
+name: KdV evolution training (CPU, long)
+
+# Manual only: builds the tokenised KdV dataset on a CPU runner (deterministic code, official checkpoint downloaded and
+# SHA256-verified, nothing derived from the CC BY-NC weights is published), then trains the latent evolution model
+# for a wall-time budget. Each job has GitHub's 6-hour limit. Results are run artifacts (private to the run, retained
+# 30 days): best.pt / last.pt / train.json / log, plus a token manifest to compare with a local build.
+on:
+  workflow_dispatch:
+    inputs:
+      width: {description: "model width", default: "64"}
+      depth: {description: "residual blocks", default: "8"}
+      train_minutes: {description: "training wall-time budget (minutes, <= 320)", default: "300"}
+
+permissions:
+  contents: read
+
+env:
+  CKPT_SHA256: 6d3738e7af2680d270db579d7ece4c09bf9b7351f23c75abdbd13820fa2348bd
+  UPSTREAM_COMMIT: a982ee125cff0cd341e9638f27ab65c837f6e191
+  CKPT: /home/runner/.cache/ariadne/ariadne_final.pt
+
+jobs:
+  tokens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e .
+      - uses: actions/cache@v4
+        id: ckpt
+        with: {path: /home/runner/.cache/ariadne/ariadne_final.pt, key: "ariadne-ckpt-${{ env.CKPT_SHA256 }}"}
+      - name: Download checkpoint (cache miss only)
+        if: steps.ckpt.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/ariadne
+          curl -fL --retry 3 -o "$CKPT" "https://raw.githubusercontent.com/LeviLingsch/Ariadne/$UPSTREAM_COMMIT/weights/ariadne_final.pt"
+      - run: echo "$CKPT_SHA256  $CKPT" | sha256sum -c -
+      - name: Build tokens
+        run: |
+          python -u scripts/kdv_build_tokens.py --checkpoint "$CKPT" --threads "$(nproc)" \
+            --manifest token_manifest_runner.json 2>&1 | tee tokens.log
+      - uses: actions/upload-artifact@v4
+        with: {name: kdv-tokens, path: .cache/ariadne_cpu/kdv_tokens, retention-days: 7}
+      - uses: actions/upload-artifact@v4
+        with: {name: kdv-token-manifest, path: "token_manifest_runner.json\ntokens.log", retention-days: 30}
+
+  train:
+    needs: tokens
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e .
+      - uses: actions/cache/restore@v4
+        with: {path: /home/runner/.cache/ariadne/ariadne_final.pt, key: "ariadne-ckpt-${{ env.CKPT_SHA256 }}", fail-on-cache-miss: true}
+      - run: echo "$CKPT_SHA256  $CKPT" | sha256sum -c -
+      - uses: actions/download-artifact@v4
+        with: {name: kdv-tokens, path: .cache/ariadne_cpu/kdv_tokens}
+      - name: Train (wall-time budget)
+        run: |
+          set -o pipefail
+          mkdir -p run
+          nproc; lscpu | grep "Model name" || true
+          python -u scripts/kdv_train_evolution.py --checkpoint "$CKPT" --threads "$(nproc)" \
+            --width "${{ inputs.width }}" --depth "${{ inputs.depth }}" --epochs 100000 \
+            --max-minutes "${{ inputs.train_minutes }}" --out run 2>&1 | tee run/train.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: kdv-evolution-model, path: run, retention-days: 30}
