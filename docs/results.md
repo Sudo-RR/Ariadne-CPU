@@ -154,3 +154,26 @@ re-scored from the cached reconstructions; the model was not re-run.
 Performance across the 1,232 fields (12 threads): encode median 0.80 s (p95 0.94), decode median 1.39 s
 (p95 1.60); files 3,723 B median (3,726 B max). Public data: 246.5 MiB transferred by range requests (calibration +
 evaluation); 36 MB of extracted slices cached locally.
+
+## Compression comparison (Phase II, step C — closed)
+
+Competitive compression is no longer a project objective (revised specification); these are the final measured
+results. Report: `benchmarks/results/compression/evaluation/report.md` and figures. Same 1,232 fields as above,
+identical float32 inputs; complete byte strings for every method (Ariadne: its real `.acpu` file); matching on rel-L1
+with bisection only on monotone brackets and dense sweeps otherwise; achieved points reported.
+
+| baseline (library) | bytes needed for Ariadne's rel-L1, median [p5–p95] × Ariadne | fields where smaller than Ariadne |
+|---|---|---|
+| SZ3 absolute bound (pysz) | 0.36 [0.05–1.03] | 94.2 % |
+| wavelet bior4.4 + quantisation + zstd | 0.34 [0.02–1.09] | 93.0 % |
+| ZFP fixed accuracy (zfpy) | 1.40 [0.43–2.09] | 31.0 % |
+| ZFP fixed rate (zfpy) | 1.66 [0.83–2.08] | 8.7 % |
+| DCT truncation + zstd | 1.67 [0.01–16.3] | 33.5 % |
+| Zstandard (lossless) | 16.1 × | — |
+
+At matched rel-L1, SZ3 also has a lower max-abs error (median 0.16× Ariadne's) and a hard error bound. With the
+62 MB checkpoint counted once, Ariadne beats raw float32 after ~1,004 fields and never amortises against SZ3 or the
+wavelet codec. Warm encode + decode on the KdV field (fresh process, 10 runs): SZ3 1.2 ms, ZFP 0.2–0.5 ms, wavelet
+11 ms, Ariadne 2.4 s (12 threads); peak memory 30–50 MiB vs 778 MiB. Ariadne is a tokenizer: its fixed 23-bit tokens are designed for learned models, not for storage
+efficiency, and as a general-purpose compressor it is not competitive with SZ3 or wavelet coding. MGARD: no wheels
+(unsupported).
