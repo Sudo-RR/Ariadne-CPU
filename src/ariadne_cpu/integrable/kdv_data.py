@@ -16,7 +16,7 @@ import numpy as np
 
 from ariadne_cpu.physics import kdv
 
-L, N_GRID, N_FINE, DT_ROW, DT_SOLVER = 40.0, 128, 512, 0.05, 1e-3
+L, N_GRID, N_FINE, DT_ROW, DT_SOLVER = 40.0, 128, 512, 0.05, 5e-3   # solver dt: see docs P4
 
 
 @dataclass

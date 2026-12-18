@@ -8,7 +8,8 @@ Independent project, not affiliated with or endorsed by the Ariadne authors.
 
 Goals (revised specification): (1) run every upstream Ariadne workflow on CPU without CUDA — inference, training,
 fine-tuning, dataset processing, evaluation, checkpoints — see [`docs/cpu_compatibility.md`](docs/cpu_compatibility.md);
-(2) use Ariadne to simulate integrable classical field theories, starting with KdV (in progress).
+(2) use Ariadne to simulate integrable classical field theories, starting with KdV: first working pipeline and
+pilot results in [`docs/kdv.md`](docs/kdv.md) (in progress).
 
 It encodes a 128×128 scalar field into 1,024 Ariadne tokens, stores them as a true 23-bit-per-patch `.acpu` file
 (2,944 B of payload, 22.26× smaller than float32), and decodes that file in a separate process from the tokens,
