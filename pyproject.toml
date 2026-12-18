@@ -16,6 +16,7 @@ dependencies = ["torch>=2.4", "numpy>=1.26", "scipy>=1.11", "einops>=0.7"]
 [project.optional-dependencies]
 # dev: tests that compare against the unmodified upstream submodule need its import-time deps (h5py, omegaconf)
 dev = ["pytest>=8", "h5py", "omegaconf", "psutil"]
+demo = ["plotly>=5.20"]
 
 [project.scripts]
 ariadne-cpu = "ariadne_cpu.cli:main"

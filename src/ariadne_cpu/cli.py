@@ -1,9 +1,10 @@
-"""ariadne-cpu command line: encode / decode / inspect / benchmark.
+"""ariadne-cpu command line: encode / decode / inspect / benchmark / demo.
 
   ariadne-cpu encode wave.npy wave.acpu --checkpoint ariadne_final.pt [--normalisation affine:<c>,<s> | --fit a.npy ...]
   ariadne-cpu decode wave.acpu reconstruction.npy --checkpoint ariadne_final.pt
   ariadne-cpu inspect wave.acpu
   ariadne-cpu benchmark --checkpoint ariadne_final.pt --output benchmarks/results/fp32.json
+  ariadne-cpu demo --checkpoint ariadne_final.pt --output demo.html
 
 The checkpoint defaults to $ARIADNE_CPU_CHECKPOINT. Inputs are .npy files loaded with allow_pickle=False. Everything
 runs on the CPU; decode makes no network request and needs only the token file and the same checkpoint.
@@ -92,6 +93,20 @@ def cmd_benchmark(a):
     print(f"wrote {a.output} (+ .csv, .md); pooled rel-L1 {rep['accuracy']['pooled_rel_l1']:.5f}")
 
 
+def cmd_demo(a):
+    try:
+        from ariadne_cpu import demo
+        import plotly  # noqa: F401
+    except ImportError:
+        raise SystemExit("error: the demo needs plotly: pip install ariadne-cpu[demo]")
+    bj = a.benchmark
+    if bj is None:
+        cand = Path(__file__).resolve().parents[2] / "benchmarks" / "results" / "baseline_fp32.json"
+        bj = cand if cand.is_file() else None
+    out = demo.build(_checkpoint(a), a.output, threads=a.threads or 4, benchmark_json=bj, runs=a.runs)
+    print(f"open {out.resolve()} in a browser")
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ariadne-cpu", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -132,6 +147,14 @@ def build_parser() -> argparse.ArgumentParser:
     bm.add_argument("--no-upstream", action="store_true")
     bm.add_argument("--no-bf16", action="store_true")
     bm.set_defaults(fn=cmd_benchmark)
+
+    dm = sub.add_parser("demo", help="run the real pipeline on KdV / sinusoid fields; write one self-contained HTML page")
+    dm.add_argument("--output", default="demo.html")
+    model_args(dm)
+    dm.add_argument("--runs", type=int, default=5, help="timed runs per field (after 1 warm-up)")
+    dm.add_argument("--benchmark", default=None, help="benchmark JSON for the thread-scaling chart "
+                    "(default: benchmarks/results/baseline_fp32.json when present)")
+    dm.set_defaults(fn=cmd_demo)
 
     i = sub.add_parser("inspect", help="print header and sizes of a token file (no model needed)")
     i.add_argument("input")

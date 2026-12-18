@@ -80,3 +80,4 @@ mlruns/
 /reference/
 *.acpu
 !tests/data/*.acpu
+/demo/
