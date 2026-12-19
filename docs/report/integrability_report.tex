@@ -1,0 +1,309 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx,booktabs,xcolor,hyperref,enumitem,caption}
+\hypersetup{colorlinks,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\captionsetup{font=small,labelfont=bf}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\T}{\mathcal{T}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\figdir}{figures}
+
+\title{Does Ariadne's tokenisation encode integrable structure?\\[2pt]
+\large A controlled study on KdV and a non-integrable KdV--BBM family}
+\author{Ariadne-CPU project}
+\date{\input{generated/date.tex}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\input{generated/abstract.tex}
+\end{abstract}
+
+\tableofcontents
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Question and approach}
+
+Ariadne is a published neural \emph{tokenizer} for scientific fields: it maps a field sampled on a grid to a short
+sequence of discrete symbols (tokens) from which the field can be reconstructed to about $1\%$. We ask whether, when a
+$1{+}1$-dimensional scalar field theory is tokenised by Ariadne, the token space \emph{naturally} carries integrable
+structure: solitons as identifiable objects, elastic scattering, conserved charges and spectral data.
+
+\paragraph{The central difficulty.} Ariadne reconstructs the field accurately, so essentially any functional of the
+field can be recovered from the tokens by a sufficiently flexible probe. Decodability therefore proves faithfulness,
+not structure. Every question is posed \emph{comparatively}:
+\begin{enumerate}[nosep]
+\item against \textbf{physics-agnostic representations} of the same patches with comparable information content
+  (a context-free $23$-bit $k$-means tokenizer, raw patch values, and Ariadne's architecture with random weights), and
+\item against \textbf{non-integrable dynamics} with the same kind of solitary waves (the KdV--BBM family $E_\eps$,
+  $\eps>0$), with initial data shared across $\eps$ (a paired design).
+\end{enumerate}
+A property counts as \emph{integrability encoded by Ariadne} only if it (i) separates $\eps=0$ from $\eps>0$,
+(ii) does so through the dynamical structure rather than through the mere size of the difference, and (iii) is
+stronger in Ariadne's tokens than in the controls.
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Ariadne in plain terms}\label{sec:ariadne}
+
+This section is the only one written for a non-specialist in machine learning.
+
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Input.} A real field on a $128\times128$ grid, first normalised by a fixed affine map
+  $y = (u-c)/s$ (we fit $c = 0.1464$, $s = 0.2605$ once on KdV calibration data and use it for every equation and
+  every representation).
+\item \textbf{Patches.} The grid is cut into $32\times32 = 1024$ square patches of $4\times4$ points. Patch
+  $p = (b_i, b_j)$ covers grid rows $4b_i,\dots,4b_i+3$ (here: $x$) and columns $4b_j,\dots,4b_j+3$ (here: $t$).
+\item \textbf{Encoder.} A neural network turns each patch into a feature vector and then lets neighbouring patches
+  exchange information over a graph in which every patch is linked to its $\approx 12$ nearest neighbours (two rounds
+  of exchange, so a token can depend on the field several patches away). This is called \emph{context}.
+\item \textbf{Quantisation (the tokens).} For each patch the encoder outputs an $8$-dimensional vector $w$ and a
+  scalar $a$. The vector is compared by \emph{cosine similarity} (the angle, not the length) with $8192$ learned
+  reference vectors $e_1,\dots,e_{8192}$; the index of the most similar one is the \emph{morphology code}
+  $m = \arg\max_k \langle w, e_k\rangle / (\|w\|\|e_k\|)$ ($13$ bits). The scalar is rounded to one of $1024$ levels,
+  the \emph{amplitude code} ($10$ bits). A token is the pair $(m, a)\in\Sigma := \{0,\dots,8191\}\times\{0,\dots,1023\}$;
+  a field becomes $1024$ tokens ($2944$ bytes).
+\item \textbf{Latent.} The \emph{dequantised} token is the vector $z = (\alpha\, e_m/\|e_m\|,\ \beta\,\ell(a))\in\R^9$
+  (scaled reference vector plus amplitude level). Everything the decoder knows about the field is the $1024$ latents.
+\item \textbf{Decoder.} A second network reconstructs the field from the latents alone.
+\item \textbf{Training.} The weights were fitted (by the original authors) to minimise reconstruction error on a
+  corpus of simulations; its $2$D-grid part consists of two-dimensional \emph{spatial} flow fields (Riemann problems,
+  incompressible Euler, a wave layer, compressible Navier--Stokes). Ariadne has never seen KdV, and an $x$--$t$ window of
+  a $1{+}1$-dimensional theory is out of its training distribution in kind. We use the official checkpoint
+  unchanged (CC BY-NC 4.0 weights) on CPU in FP32.
+\end{itemize}
+Formally, Ariadne is a map $\tau:\R^{128\times128}\to\Sigma^{1024}$, $U\mapsto(\tau_p(U))_p$, together with the
+dequantisation $\zeta:\Sigma\to\R^9$. Note that $\tau_p$ depends on $U$ beyond patch $p$ (context).
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{The equations}\label{sec:physics}
+
+We work on the periodic box $x\in[-L/2,L/2)$, $L=40$, with the family
+\begin{equation}\label{eq:family}
+E_\eps:\qquad u_t + 6uu_x + (1-\eps)\,u_{xxx} - \eps\, u_{xxt} = 0, \qquad 0\le\eps<1 .
+\end{equation}
+$E_0$ is the Korteweg--de Vries (KdV) equation. For $\eps>0$ part of the dispersion is of
+Benjamin--Bona--Mahony (BBM) type; $\eps\to1$ approaches the BBM-like equation $u_t+6uu_x-u_{xxt}=0$.
+
+\subsection{KdV: the integrable reference}
+KdV is the compatibility condition of a Lax pair whose spatial operator is the Schr\"odinger operator
+$L = -\partial_x^2 - u$ \cite{ggkm,lax}; the evolution is isospectral, so the spectrum of $L$ is time-invariant. On the line, an $N$-soliton solution has $N$ bound states $-\kappa_n^2$, and is given by Hirota's
+formula \cite{hirota} $u = 2\partial_x^2 \log\tau$ with $\tau = \sum_{S}\prod_{i<j\in S}\big(\tfrac{\kappa_i-\kappa_j}
+{\kappa_i+\kappa_j}\big)^2 \exp\sum_{i\in S}\eta_i$, $\eta_i = 2\kappa_i(x - 4\kappa_i^2t - x_i)$. Soliton $i$ has
+amplitude $2\kappa_i^2$, speed $4\kappa_i^2$, width $\sim 1/\kappa_i$; collisions are elastic (amplitudes and speeds
+are restored) with phase shifts $\delta_{ij} = \kappa_i^{-1}\log\frac{\kappa_i+\kappa_j}{|\kappa_i-\kappa_j|}$.
+KdV has infinitely many polynomial conserved densities; the first four, in this convention, are
+\begin{equation}\label{eq:charges}
+T_1 = u,\quad T_2 = u^2,\quad T_3 = u^3 - \tfrac12 u_x^2,\quad T_4 = u^4 - 2uu_x^2 + \tfrac15 u_{xx}^2,
+\qquad I_n(t) = \int T_n \dd x .
+\end{equation}
+For pure $N$-soliton states $I_1 = 4\sum\kappa_n$, $I_2 = \tfrac{16}{3}\sum\kappa_n^3$,
+$I_3 = \tfrac{32}{5}\sum\kappa_n^5$: the charges are power sums of the spectral parameters.
+
+\subsection{The KdV--BBM controls}
+\begin{proposition}\label{prop:invariants}
+Smooth periodic solutions of $E_\eps$ conserve
+$M = \int u$, $P = \int (u^2 + \eps u_x^2)$ and $H = \int \big(u^3 - \tfrac{1-\eps}{2}u_x^2\big)$.
+\end{proposition}
+\begin{proof}
+Write $A = 1-\eps\partial_x^2$ (self-adjoint, positive, commuting with $\partial_x$) and
+$w = 3u^2 + (1-\eps)u_{xx} = \delta H/\delta u$. Then $E_\eps$ reads $Au_t = -\partial_x w$, i.e.
+$u_t = J\,\delta H/\delta u$ with $J = -A^{-1}\partial_x$ skew-adjoint, hence $\dot H = \langle \delta H/\delta u,
+J\,\delta H/\delta u\rangle = 0$. $\dot M = -\int A^{-1}\partial_x w = 0$ (zero mean). Finally
+$\tfrac{\dd}{\dd t}\langle u, Au\rangle = 2\langle u, Au_t\rangle = -2\langle u, \partial_x w\rangle =
+2\int u_x\,(3u^2 + (1-\eps)u_{xx}) = \int \partial_x\big(2u^3 + (1-\eps)u_x^2\big) = 0$, and
+$\langle u,Au\rangle = P$.
+\end{proof}
+For $\eps>0$ no fourth conserved density is known; Olver \cite{olver} showed that the BBM equation has only three
+non-trivial polynomial conservation laws, and solitary-wave collisions of BBM-type equations are inelastic (they shed
+radiation) \cite{bps}. We verify both numerically for $E_\eps$ (Section~\ref{sec:numerics}): $I_4$ varies by $7.5\times10^{-3}$
+(relative) through a collision at $\eps = 0.05$ against $4\times10^{-8}$ at $\eps=0$, and collisions shed
+radiation at $\eps>0$ only. We call $E_\eps$, $\eps>0$, \emph{non-integrable} in this operational sense.
+
+\paragraph{Solitary waves.} Seeking $u = f(\xi)$, $\xi = x-ct$, in \eqref{eq:family} and integrating once with
+decay at infinity gives $D f'' = cf - 3f^2$, $D = 1-\eps+\eps c$, whose decaying solution is
+\begin{equation}\label{eq:solitary}
+f(\xi) = \frac{c}{2}\,\mathrm{sech}^2(\beta\xi),\qquad \beta = \frac12\sqrt{\frac{c}{D}},\qquad D = 1+\eps(c-1).
+\end{equation}
+We parametrise every solitary wave by its KdV-equivalent $\kappa$, $c = 4\kappa^2$: amplitude $2\kappa^2$ and speed
+$4\kappa^2$ are then the same for all $\eps$, and only the width $1/\beta = \sqrt{D}/\kappa$ grows with $\eps$ (it
+equals KdV's at $c=1$). On the box we use periodic image sums $\sum_{m}f(\xi + mL)$.
+
+\subsection{Numerics and verification}\label{sec:numerics}
+In Fourier space \eqref{eq:family} is $(1+\eps k^2)\hat u_t = i(1-\eps)k^3\hat u - 3ik\,\widehat{u^2}$, a diagonal
+stiff linear part plus a quadratic nonlinearity. We integrate with ETDRK4 \cite{cm,kt}, with
+the $\varphi$-functions evaluated by contour integrals over a full circle of $64$ points and \emph{complex} means
+(the operator $i(1-\eps)k^3/(1+\eps k^2)$ is imaginary; the common real-part shortcut is wrong here), $2/3$
+dealiasing of input and product, $256$ modes and $\Delta t = 5\times10^{-3}$. Fields are output at
+$t_m = (m+\tfrac12)\,0.05$ and point-sampled (exact trigonometric interpolation) onto the $128$-point grid.
+Verified properties (unit tests): at $\eps=0$ the scheme is bitwise the project's KdV solver; an exact solitary wave
+translates with max error $<2\times10^{-5}$ over $t=6.4$; $M$ is conserved to round-off and $P,H$ to $<10^{-4}$
+through collisions; $I_4$ drift converges to zero at fourth order in $\Delta t$ for $\eps=0$ only; a fitted pair of
+solitary waves after a collision leaves a residual of $10^{-5}$ (KdV) versus $\ge 2\times10^{-4}$ ($\eps\ge0.05$).
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Data and representations}\label{sec:data}
+
+\paragraph{Windows.} A trajectory $u(x,t)$ is cut into non-overlapping $x$--$t$ windows of $128\times128$ samples
+($\Delta x = L/128$, $\Delta t = 0.05$, duration $T = 6.4$); each window is one Ariadne field with array axis $0 = x$
+and axis $1 = t$, and is tokenised independently.
+
+\paragraph{Families} (seeded; the same draw is used for every $\eps\in\{0, 0.05, 0.2, 0.5, 0.9\}$):
+\begin{itemize}[nosep]
+\item \emph{single}: one solitary wave, $\kappa\sim U[0.5,1.2]$, $3$ windows (H1);
+\item \emph{pair}: overtaking pair, $\kappa_1\sim U[0.95,1.2]$, $\kappa_2\sim U[0.5,0.7]$, relative speed
+  $\Delta c\in[1.6,2.6]$, slow wave $30$ ahead; window $0$ precedes the first collision, $2$--$3$ collisions in
+  $8$ windows (H2, H3);
+\item \emph{mixed}: half $2$--$3$ solitary waves ($\kappa\sim U[0.5,1.2]$, pairwise $|\Delta\kappa|\ge0.1$), half
+  $1$--$3$ Gaussian bumps that break up into solitary waves and radiation; $6$ windows (H3).
+\end{itemize}
+Evaluation split: \input{generated/counts.tex}. Parameters (the $\eps$ grid, thresholds, feature dimensions) were
+fixed on a separate pilot split; the PatchVQ codebook was fitted on a third split.
+
+\paragraph{Ideal-elastic twin.} For a pair window $U$ we fit two $\eps$-solitary waves \eqref{eq:solitary} to its
+centre row by Levenberg--Marquardt in $(\kappa_i, x_i)$ and translate them freely over the window:
+$V(x,t) = \sum_{i=1}^2 f_{\kappa_i,\eps}(x - x_i - c_i(t-t_c))$. $V$ is what the window would be if the solitary
+waves were exact free particles: for KdV between collisions $U-V$ is at the level of the fit and discretisation
+($\sim10^{-5}$); for $\eps>0$ after a collision it is the radiation and the amplitude change. The twin is used only
+when the waves stay $\ge 8$ apart throughout the window (\emph{separated} windows).
+
+\paragraph{Representations of a window} (all on Ariadne's patch grid and patch order):
+\begin{description}[nosep,leftmargin=1.2em]
+\item[Ariadne] tokens $\tau_p(U) = (m_p,a_p)$ and latents $z_p = \zeta(\tau_p)\in\R^9$;
+\item[Ariadne, untrained] the same architecture, configuration and code path with random weights;
+\item[PatchVQ] a context-free $23$-bit tokenizer: amplitude code $=$ patch mean of $y$ quantised uniformly to
+  $1024$ levels; shape code $=$ nearest of $8192$ $k$-means centroids of the zero-mean patch; dequantised patch
+  $\in\R^{16}$. It is fitted \emph{on the probe distribution itself}, an advantage Ariadne does not have;
+\item[raw] the $16$ normalised values of each patch (continuous, unquantised).
+\end{description}
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Probes}\label{sec:probes}
+
+\subsection{H1: solitons as words}
+For a single solitary wave with known path $x_s(t) = x_0 + 4\kappa^2 t$ (mod $L$), the \emph{core} patches are
+$C = \{p : |x_p - x_s(t_p)|_L < \tfrac12\beta^{-1}\}$, with $(x_p,t_p)$ the patch centre. We ask how much of $\kappa$
+one core token carries. For a discrete key $k_p$ (morphology code, amplitude code, or both) the probe is the
+piecewise-constant regression $\hat\kappa(k) = $ mean of $\kappa$ over training core patches with key $k$ (training
+mean for unseen keys); for vectors it is $k$-nearest-neighbour regression ($k=10$, standardised). Trajectories are
+split into $5$ folds stratified by $\kappa$; we report the pooled held-out $R^2 = 1 - \sum(\kappa-\hat\kappa)^2/
+\sum(\kappa-\bar\kappa)^2$. Vocabulary: for trajectories $i\ne j$, the Jaccard index $|S_i\cap S_j|/|S_i\cup S_j|$
+of their core code sets as a function of $|\kappa_i-\kappa_j|$, and between two windows of the same soliton.
+
+\subsection{H2: elastic scattering}
+For each separated pair window $U$ with twin $V$ we measure the physical deviation
+$d_{\rm phys} = \|U-V\|_2/\|V\|_2$ and the token deviation
+\begin{equation}
+d_{\rm tok}(U,V) = \frac{1}{1024}\sum_p \mathbf 1\big[\tau_p(U)\neq\tau_p(V)\big],
+\end{equation}
+(and the relative $\ell^2$ distance of latents or patch vectors for continuous representations), before the first
+collision (\emph{pre}) and after $\ge1$ collision (\emph{post}). Separation of KdV from $E_\eps$ is summarised by the
+AUC $\Pr(d_\eps > d_0)$ over post windows.
+
+\paragraph{Surrogate null.} To test whether tokens respond to the \emph{dynamical origin} of the deviation rather
+than its size, each post residual $R = U - V$ is replaced by a phase-randomised surrogate
+$\tilde R = \mathcal F^{-1}\big(|\mathcal F R|\, e^{i\phi}\big)$ with $\phi$ the Fourier phases of real white noise
+(so $\tilde R$ is real) \cite{theiler}.
+\begin{lemma}
+$\tilde R$ has the same two-dimensional power spectrum as $R$ and $\|\tilde R\|_2 = \|R\|_2$.
+\end{lemma}
+\begin{proof}$|\mathcal F\tilde R| = |\mathcal FR|$ by construction (the phases of a real field are Hermitian, so
+$\tilde R$ is real); the norm follows from Parseval.\end{proof}
+If the ratio $d_{\rm tok}(V+R,V)/d_{\rm tok}(V+\tilde R,V)$ is $\approx1$, the tokens see the radiation only through
+its amplitude and spectrum, not through its physical structure.
+
+\paragraph{Sensitivity.} Separately, smooth random perturbations $\delta\,\xi$ (Fourier modes $|k_x|,|k_t|\le8$,
+$\max|\xi|=1$) are added to KdV windows for $\delta\in[10^{-6},10^{-1}]$, and token flips are counted separately in
+\emph{background} patches ($|u|<10^{-2}$ on the whole patch) and \emph{foreground} patches.
+
+\subsection{H3: charges, spectral data and conservation}
+\paragraph{(a) Additive probes.} A local conserved density integrated over a window is an additive functional of the
+window. The token analogue is $\sum_p g(\tau_p) = \langle g, h(U)\rangle$, linear in the code histogram
+$h(U)\in\R^{8192+1024}$; for vectors $v_p$ we use the pooled quadratic density
+$\phi(U) = \frac{1}{1024}\sum_p\big(v_p,\ (v_{p,i}v_{p,j})_{i\le j}\big)$. Targets per window: the time averages
+$\bar I_n = \frac1T\int I_n\dd t$, $n=1,\dots,4$, and the Lax data of the window's centre row (number $N$ of bound
+states with $\kappa>0.25$, $\kappa_{\max}$, $\sum\kappa$). Ridge regression, penalty chosen on held-out training
+trajectories; evaluation on held-out trajectories (index parity), all $\eps$ pooled for training.
+
+\paragraph{(b) Conservation spectrum.} Let $\phi(U_{r,k})\in\R^d$ be features of window $k$ of trajectory $r$, with
+total covariance $S_t$ and within-trajectory covariance $S_w = \frac1n\sum_{r,k}(\phi_{r,k}-\bar\phi_r)
+(\phi_{r,k}-\bar\phi_r)^\top$. For a linear functional $Q = \langle v,\phi\rangle$ define the Rayleigh quotient
+\begin{equation}
+\lambda(v) = \frac{v^\top S_w v}{v^\top S_t v}\in[0,1].
+\end{equation}
+$\lambda(v)=0$ iff $Q$ is constant along every trajectory in the sample (a conserved quantity), $\lambda\approx1$ if
+it varies within trajectories as much as across them. By Courant--Fischer the generalised eigenvalues
+$\lambda_1\le\dots\le\lambda_d$ of $S_wv = \lambda S_tv$ are the successive minima, so the number of near-zero
+$\lambda_j$ counts the independent conserved linear functionals of the features. We fit the eigenvectors on training
+trajectories (after PCA to $d$ whitened components) and report $\lambda_j$ of those fixed directions on held-out
+trajectories, with $95\%$ bootstrap intervals over trajectories.
+
+\begin{proposition}[oracle prediction]\label{prop:oracle}
+Let $\phi$ be the window averages of the $x$-integrals of the seven densities
+$u, u^2, u^3, u_x^2, u^4, uu_x^2, u_{xx}^2$. For $\eps=0$, $T_1,\dots,T_4$ lie in their span, so (up to
+discretisation) $\lambda_1=\dots=\lambda_4=0$. For $\eps>0$ only $M, P, H$ (Proposition~\ref{prop:invariants}) lie in
+the span, so three eigenvalues vanish and $\lambda_4>0$, growing with the breaking of $I_4$.
+\end{proposition}
+\begin{proof}
+$T_1 = \phi_1$, $T_2=\phi_2$, $T_3 = \phi_3-\tfrac12\phi_4$, $T_4 = \phi_5-2\phi_6+\tfrac15\phi_7$;
+$M = \phi_1$, $P = \phi_2+\eps\phi_4$, $H = \phi_3 - \tfrac{1-\eps}{2}\phi_4$. A time-average of a conserved quantity
+over any window is that constant, so these directions have $S_w v = 0$. That no further combination is conserved for
+$\eps>0$ is the numerical statement of non-integrability above.
+\end{proof}
+This oracle calibrates the method; the question is whether representation features reproduce the $4$-versus-$3$
+structure and its dose-response in $\eps$.
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Results}\label{sec:results}
+\input{generated/results.tex}
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Discussion}\label{sec:discussion}
+\input{generated/discussion.tex}
+
+\begin{thebibliography}{9}\small
+\bibitem{ggkm} C.~S. Gardner, J.~M. Greene, M.~D. Kruskal, R.~M. Miura, Method for solving the Korteweg--de Vries
+  equation, \emph{Phys.\ Rev.\ Lett.} 19 (1967) 1095.
+\bibitem{lax} P.~D. Lax, Integrals of nonlinear equations of evolution and solitary waves, \emph{Comm.\ Pure Appl.\
+  Math.} 21 (1968) 467.
+\bibitem{hirota} R. Hirota, Exact solution of the Korteweg--de Vries equation for multiple collisions of solitons,
+  \emph{Phys.\ Rev.\ Lett.} 27 (1971) 1192.
+\bibitem{olver} P.~J. Olver, Euler operators and conservation laws of the BBM equation, \emph{Math.\ Proc.\
+  Cambridge Philos.\ Soc.} 85 (1979) 143.
+\bibitem{bps} J.~L. Bona, W.~G. Pritchard, L.~R. Scott, Solitary-wave interaction, \emph{Phys.\ Fluids} 23 (1980) 438.
+\bibitem{cm} S.~M. Cox, P.~C. Matthews, Exponential time differencing for stiff systems, \emph{J.\ Comput.\
+  Phys.} 176 (2002) 430.
+\bibitem{kt} A.-K. Kassam, L.~N. Trefethen, Fourth-order time-stepping for stiff PDEs, \emph{SIAM J.\ Sci.\
+  Comput.} 26 (2005) 1214.
+\bibitem{theiler} J. Theiler et al., Testing for nonlinearity in time series: the method of surrogate data,
+  \emph{Physica D} 58 (1992) 77.
+\end{thebibliography}
+
+\appendix
+\section{Reproduction}\label{app:repro}
+{\footnotesize\begin{verbatim}
+python scripts/integrability_build.py   --split codebook --n 10,10,20 --no-tokens
+python scripts/integrability_build.py   --split pilot    --n 8,8,10
+python scripts/integrability_build.py   --split eval     --n 40,40,60
+python scripts/integrability_analyse.py --split eval --d 10 --out benchmarks/results/integrability/eval
+python scripts/integrability_figures.py --split eval --results benchmarks/results/integrability/eval \
+    --out docs/report/figures
+python scripts/integrability_explorer.py --split eval --results benchmarks/results/integrability/eval \
+    --out benchmarks/results/integrability/eval/explorer.html
+tectonic docs/report/integrability_report.tex
+\end{verbatim}}
+Code: \texttt{src/ariadne\_cpu/physics/kdv\_bbm.py} (equations), \texttt{src/ariadne\_cpu/integrable/}
+(\texttt{probe\_data}, \texttt{controls}, \texttt{probing}), tests \texttt{tests/test\_kdv\_bbm.py},
+\texttt{test\_probe\_data.py}, \texttt{test\_probing.py}. Tokens and figures derive from the CC BY-NC 4.0 Ariadne
+weights (non-commercial use only).
+
+\end{document}
