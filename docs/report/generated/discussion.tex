@@ -1,0 +1,21 @@
+\paragraph{Information versus representation.} Because Ariadne reconstructs the field, every functional of it,
+including the Lax spectrum, is a function of the tokens. The studies ask the sharper question whether integrable
+structure is \emph{simpler} in token coordinates than in physics-agnostic ones, and whether it can be identified
+\emph{blind}. Only the conservation spectrum (H3b) is blind (it uses the grouping of windows into trajectories, not
+the equations, charges or $\eps$); H1, H2 and H3a are supervised readability tests.
+
+\paragraph{What the tokens do encode.} Local shape, very finely: $\kappa$ from one patch, a graded soliton
+vocabulary, and the presence of any perturbation above $\sim10^{-4}$ in empty regions. That sensitivity is a property
+of direction-coding a nearly flat patch (cosine nearest-codebook assignment), shared by a $k$-means codebook of zero-mean
+patches; it makes the vacuum a detector of anything, not of non-integrability.
+
+\paragraph{Resolution limit.} Additive functionals of $\sim1\%$-accurate tokens cannot be conserved to better than
+roughly the tokenisation noise; the measured floor ($\lambda_1\approx3.5\times10^{-4}$ for Ariadne) exceeds the
+breaking of $T_4$ for $\eps\le0.2$ ($\lambda_4^{\rm oracle}\le1.6\times10^{-3}$, and only $1.4\times10^{-4}$ at
+$\eps=0.05$). Discrete tokens are therefore the wrong lens for weak integrability breaking; Ariadne's continuous
+pre-quantisation latents are the natural next probe.
+
+\paragraph{Limitations.} One checkpoint, used out of distribution ($x$--$t$ windows of $1{+}1$-dimensional theories;
+it was trained on $2$D spatial flows); one window size and normalisation; probes of bounded capacity by design; the
+non-integrability of $E_\eps$ is established numerically (no fourth charge, inelastic collisions), consistent with
+Olver's result for BBM.

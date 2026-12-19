@@ -18,7 +18,7 @@
 \newcommand{\figdir}{figures}
 
 \title{Does Ariadne's tokenisation encode integrable structure?\\[2pt]
-\large A controlled study on KdV and a non-integrable KdV--BBM family}
+\large Controlled studies on KdV versus KdV--BBM and sine-Gordon versus $\phi^4$}
 \author{Ariadne-CPU project}
 \date{\input{generated/date.tex}}
 
@@ -263,8 +263,72 @@ This oracle calibrates the method; the question is whether representation featur
 structure and its dose-response in $\eps$.
 
 %──────────────────────────────────────────────────────────────────────────────
-\section{Results}\label{sec:results}
+\section{Results: KdV versus KdV--BBM}\label{sec:results}
 \input{generated/results.tex}
+
+%──────────────────────────────────────────────────────────────────────────────
+\section{Second system: sine-Gordon versus $\phi^4$}\label{sec:kg}
+
+\subsection{Theories and charges}
+Both are relativistic scalar theories $\mathcal L = \tfrac12\phi_t^2 - \tfrac12\phi_x^2 - V(\phi)$,
+$\phi_{tt}-\phi_{xx}+V'(\phi)=0$, on the same periodic box:
+\begin{equation}
+V_{\rm SG} = 1-\cos\phi \quad(\text{integrable}),\qquad V_{\phi^4} = \tfrac12(\phi^2-1)^2\quad(\text{not integrable}).
+\end{equation}
+Their kinks, $4\arctan e^{\gamma(x-vt)}$ and $\tanh\gamma(x-vt)$ with $\gamma=(1-v^2)^{-1/2}$, both have unit rest
+width. Sine-Gordon kink--antikink collisions are elastic (exact Perring--Skyrme solution); $\phi^4$ collisions are
+inelastic: below $v_c\approx0.26$ the pair is captured into a long-lived radiating bion (with resonance windows), above
+it the kinks bounce off slower, with shape-mode excitation and radiation \cite{csw}.
+
+With light-cone variables $\xi = \tfrac12(x+t)$, $\eta=\tfrac12(t-x)$ sine-Gordon reads $\phi_{\xi\eta}=-\sin\phi$.
+Besides energy and momentum it has, at spin $3$, the conservation laws
+\begin{equation}\label{eq:sgspin3}
+\partial_\eta\big(\tfrac12\phi_{\xi\xi}^2-\tfrac18\phi_\xi^4\big)+\partial_\xi\big(\tfrac12\phi_\xi^2\cos\phi\big)=0
+\end{equation}
+and its mirror image ($\xi\leftrightarrow\eta$). Indeed $\partial_\eta\phi_{\xi\xi} = \partial_\xi(-\sin\phi) =
+-\phi_\xi\cos\phi$, so the left-hand side is $-\phi_{\xi\xi}\phi_\xi\cos\phi + \tfrac12\phi_\xi^3\sin\phi
++ \phi_\xi\phi_{\xi\xi}\cos\phi - \tfrac12\phi_\xi^3\sin\phi = 0$. Since $\partial_\eta A + \partial_\xi B =
+\partial_t(A+B)+\partial_x(B-A)$, the density $A+B$ is conserved in $t$. With $a=\phi_t+\phi_x=\phi_\xi$,
+$b = \phi_t-\phi_x = \phi_\eta$ and, on shell, $\phi_{\xi\xi} = 2a_x - \sin\phi$, this gives
+\begin{equation}\label{eq:q3}
+Q_3^{\pm} = \int\Big(2c_x^2 \mp 2c_xV'(\phi)+\tfrac12V'(\phi)^2-\tfrac18c^4+\tfrac12c^2V''(\phi)\Big)\dd x,
+\qquad c = a\ (+),\ b\ (-),
+\end{equation}
+and $E = \int(\tfrac14(a^2+b^2)+V)$, $P = -\int\phi_t\phi_x = -\tfrac14\int(a^2-b^2)$.
+\begin{proposition}[oracle prediction]
+Let $\phi$ be the window averages of the $x$-integrals of the twelve densities
+$a^2, b^2, V, a^4, b^4, a_x^2, b_x^2, a^2V'', b^2V'', V'a_x, V'b_x, V'^2$ (each theory with its own $V$). For
+sine-Gordon $E, P, Q_3^+, Q_3^-$ lie in their span ($4$ conserved directions); for $\phi^4$ only the Noether charges
+$E, P$ do ($2$). The first non-shared direction is the third.
+\end{proposition}
+Numerically (unit tests): $E$, $Q_3^\pm$ are conserved to $10^{-10}$ through a sine-Gordon collision, while for
+$\phi^4$ $E$ is conserved and $Q_3^\pm$ change by $\sim 90\%$. The solver (Fourier spectral Laplacian, $2/3$-dealiased
+force, $4$th-order symplectic Yoshida composition of velocity Verlet, $\Delta t = 5\times10^{-3}$, $256$ modes)
+reproduces the exact Perring--Skyrme collision to $3\times10^{-8}$ and a breather to $8\times10^{-7}$.
+
+\subsection{A shared observable}
+\begin{lemma}
+For sine-Gordon, $\chi = -\cos(\phi/2)$ maps the kink $4\arctan e^{s}$ to exactly $\tanh s$.
+\end{lemma}
+\begin{proof}With $\tan\theta = e^s$, $-\cos 2\theta = -\frac{1-\tan^2\theta}{1+\tan^2\theta} = \frac{e^{2s}-1}
+{e^{2s}+1} = \tanh s$.\end{proof}
+We therefore tokenise $\chi = -\cos(\phi/2)$ for sine-Gordon and $\chi=\phi$ for $\phi^4$: isolated kinks of the two
+theories are \emph{identical} tanh profiles between the vacua $\chi=\pm1$, so any difference in token space comes from
+the dynamics alone. $\chi$ is also insensitive to sine-Gordon's $2\pi$ winding: after a pass-through the inner vacuum
+$\phi=-2\pi$ has $\chi=+1$, like the initial $\phi = 2\pi$. One affine normalisation is fitted on both theories.
+
+\subsection{Data}
+Paired initial-condition draws for both theories, each using its own exact kinks: \emph{single} (kink and antikink
+$20$ apart moving with the same $v\sim U[-0.7,0.7]$; H1 target $v$), \emph{pair} (kink--antikink collision with
+speeds $\pm v$, $v\sim U[0.2,0.8]$, half-separation $7$--$8$; $8$ windows) and \emph{mixed} (two kink--antikink pairs
+with random velocities in $[-0.6, 0.6]$, half with a Gaussian bump on $\phi$ that sheds breathers or oscillons and
+radiation; $6$ windows). The ideal-elastic twin of a pair window tracks the two zero crossings of $\chi$ through the
+window, fits straight worldlines and replaces them by free $\tanh$ kinks; it is used when exactly two crossings
+stay $\ge 6$ apart. H3 targets are $\bar E, \bar P, \bar Q_3^\pm$ and the number of kinks; the representations, probes
+and statistics are those of Section~\ref{sec:probes}.
+
+\subsection{Results}
+\input{generated/results_kg.tex}
 
 %──────────────────────────────────────────────────────────────────────────────
 \section{Discussion}\label{sec:discussion}
@@ -284,6 +348,8 @@ structure and its dose-response in $\eps$.
   Phys.} 176 (2002) 430.
 \bibitem{kt} A.-K. Kassam, L.~N. Trefethen, Fourth-order time-stepping for stiff PDEs, \emph{SIAM J.\ Sci.\
   Comput.} 26 (2005) 1214.
+\bibitem{csw} D.~K. Campbell, J.~F. Schonfeld, C.~A. Wingate, Resonance structure in kink--antikink interactions
+  in $\phi^4$ theory, \emph{Physica D} 9 (1983) 1.
 \bibitem{theiler} J. Theiler et al., Testing for nonlinearity in time series: the method of surrogate data,
   \emph{Physica D} 58 (1992) 77.
 \end{thebibliography}

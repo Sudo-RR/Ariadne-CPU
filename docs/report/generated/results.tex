@@ -1,0 +1,88 @@
+All numbers below are from the evaluation split (fresh seeds; parameters fixed on the pilot) and are generated
+into the tables from \texttt{benchmarks/results/integrability/eval/results.json}.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{\figdir/kdv/worldlines.pdf}
+\caption{An overtaking pair under KdV ($\eps=0$, left) and $E_{0.9}$ (right); top: $u$; bottom: Ariadne morphology code
+of each patch (hashed colour; equal colour $=$ equal code). Under KdV the vacuum is a single code and the solitons are
+coloured stripes. For $\eps=0.9$ the vacuum codes are scrambled already \emph{before} the first collision: the wider
+solitary-wave tails leave $10^{-4}$--$10^{-3}$ structure in the vacuum, to which the codes are hypersensitive
+(Table~\ref{tab:sens-kdv}); the picture is therefore not by itself evidence of radiation.}\label{fig:worldlines}
+\end{figure}
+
+\subsection{H1: solitons are words, but not integrable words}
+\input{generated/tables_kdv_h1.tex}
+A single core patch determines $\kappa$ in \emph{every} representation: $k$NN on the patch vector reaches
+$R^2 = 0.991$ (Ariadne latents) to $0.997$ (raw values, PatchVQ). As a discrete \emph{word}, Ariadne's
+morphology code carries more of $\kappa$ than PatchVQ's shape code ($R^2 = 0.945$ vs $0.794$ at $\eps=0$), and its
+vocabulary is graded in $\kappa$: two solitons with $|\Delta\kappa|<0.05$ share $53\%$ of their core codes,
+$21\%$ for $0.05$--$0.1$ and $5\%$ for $0.1$--$0.2$, whereas PatchVQ's sets are disjoint beyond $|\Delta\kappa|=0.05$
+($38\%$, $0.4\%$, $0$). Ariadne thus organises soliton shapes into a coherent, ordered vocabulary that a
+context-free $k$-means codebook does not. The effect is, however, the same for the non-integrable controls
+($R^2 = 0.911$ vs $0.889$ at $\eps=0.9$): it is a property of $\mathrm{sech}^2$ shapes, which all members of $E_\eps$
+share, not of integrability (Figure~\ref{fig:h1}).
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{\figdir/kdv/h1.pdf}
+\caption{H1 at $\eps=0$: held-out $R^2$ of $\kappa$ from one core patch, and the overlap of two solitons' core code
+sets against $|\Delta\kappa|$ (diamond: the same soliton in two windows).}\label{fig:h1}\end{figure}
+
+\subsection{H2: elastic scattering is detected, but only through the size of the radiation}
+\input{generated/tables_kdv_h2.tex}
+After collisions, KdV windows keep their tokens: the share of patches whose Ariadne token differs from the
+ideal-elastic twin is $5\%$ both before and after collisions. For $\eps>0$ it jumps to $40\%$ already at
+$\eps=0.05$, where the radiation is only $d_{\rm phys}\approx4.5\times10^{-4}$, and to $86\%$ at $\eps=0.9$; every
+representation separates KdV from every control perfectly (AUC $=1$, Table~\ref{tab:h2-kdv}), as does the field
+itself. The surrogate test decides what this means: replacing the radiation by a field with the same power spectrum
+and random phases changes \emph{as many or more} tokens (median ratio real/surrogate $0.82$--$0.97$ for $\eps>0$;
+two-sided Wilcoxon $p<10^{-4}$, surrogate larger), for Ariadne and PatchVQ alike. The tokens respond to the
+amplitude and spectrum of a perturbation, not to its dynamical origin (Figure~\ref{fig:h2}).
+
+\input{generated/tables_kdv_sens.tex}
+The mechanism is measured directly (Table~\ref{tab:sens-kdv}): half of Ariadne's \emph{background} tokens flip
+under a smooth perturbation of amplitude $\delta\approx10^{-4}$, while \emph{foreground} (soliton) tokens need
+$\delta\approx10^{-2}$; PatchVQ behaves the same way ($3\times10^{-5}$ and $10^{-2}$). The vacuum is
+$\sim100\times$ more sensitive than the solitons, because the morphology code of a nearly flat patch encodes the
+direction of an almost vanishing signal. The untrained network is far less sensitive ($10^{-3}$; foreground beyond
+$10^{-1}$).
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{\figdir/kdv/h2.pdf}
+\caption{H2: share of patches whose token differs from the ideal-elastic twin, against the physical deviation
+(open: before the first collision, filled: after); right: ratio of token changes caused by the real radiation and by
+its phase-randomised surrogate.}\label{fig:h2}\end{figure}
+
+\begin{figure}[h]\centering\includegraphics[width=0.95\linewidth]{\figdir/kdv/h2_maps.pdf}
+\caption{One post-collision window: $U-V$ and the patches whose Ariadne / PatchVQ code changes, for KdV and
+$\eps=0.9$.}\label{fig:h2maps}\end{figure}
+
+\subsection{H3: conserved charges are not resolved in token space}
+\input{generated/tables_kdv_h3a.tex}
+\emph{Supervised probes} (Table~\ref{tab:h3a-kdv}). Every additive feature set predicts $\bar I_1,\dots,\bar I_4$
+with $R^2\ge0.98$ (except raw linear features, which miss the non-linear densities); Ariadne is not better than the
+controls ($\bar I_4$: $0.989$ pooled latents, $0.994$ histogram, against $0.997$ PatchVQ and $0.995$ raw). For the
+Lax data the differences are small and mixed: number of bound states $0.91$ (Ariadne) vs $0.905$ (PatchVQ),
+$\kappa_{\max}$ $0.84$ vs $0.89$ (PatchVQ histogram); $\sum\kappa$, which equals $I_1/4$ for solitons, is linear in
+every representation.
+
+\input{generated/tables_kdv_h3b.tex}
+\emph{Conservation spectra} (Table~\ref{tab:h3b-kdv}, Figure~\ref{fig:h3}). The oracle behaves exactly as
+Proposition~\ref{prop:oracle} predicts: three eigenvalues vanish ($\le10^{-8}$) for every $\eps$, and the fourth
+(KdV's $T_4$) rises monotonically from $2\times10^{-6}$ at $\eps=0$ through $1.4\times10^{-4}$, $1.6\times10^{-3}$,
+$7\times10^{-3}$ to $3.6\times10^{-2}$ at $\eps = 0.9$, with disjoint bootstrap intervals: the method detects the
+breaking of a hidden charge from data alone. No token representation reproduces this. Ariadne does not even resolve
+the shared invariants: its smallest held-out eigenvalues are $3.5\times10^{-4}$, $1.8\times10^{-3}$ and
+$1.4\times10^{-2}$, against $10^{-12}$, $10^{-7}$, $5\times10^{-3}$ for raw patches and $2\times10^{-6}$,
+$3\times10^{-5}$, $2\times10^{-2}$ for PatchVQ. Its fourth eigenvalue ($0.07$ at $\eps=0$) is four orders of
+magnitude above the oracle's; it does grow with $\eps$ (to $0.18$), but so do the fifth to seventh, and the
+intervals of $\eps=0$ and $\eps=0.5$ overlap: within-trajectory variability rises generically with radiation, not
+along a hidden-charge direction. The controls behave the same way.
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{\figdir/kdv/h3_spectra.pdf}
+\caption{Held-out conservation spectra per feature set and $\eps$, and the fourth eigenvalue against $\eps$ with
+$95\%$ bootstrap bands.}\label{fig:h3}\end{figure}
+
+\subsection{Verdict for KdV}
+None of H1--H3 yields a control-beating, integrability-specific signal. Ariadne's tokens are a faithful and very
+sensitive image of the field, with a better-organised soliton vocabulary than $k$-means, but the integrable
+structure of KdV is not more accessible in them than in physics-agnostic representations, and the conserved
+quantities, hidden or not, are \emph{less} accessible: the $\sim1\%$ quantisation noise of the tokens sets a floor
+$\lambda\gtrsim10^{-4}$ that sits above the breaking of $T_4$ for $\eps\le0.2$.
