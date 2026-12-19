@@ -36,6 +36,8 @@ from ariadne_cpu.physics import kdv
 REPS_CODES = ("ariadne", "untrained", "patchvq")
 REPS_VEC = ("ariadne", "untrained", "patchvq", "raw")
 LAX_MIN = 0.25
+N_FOLDS = 5
+BG_LEVEL = 0.01          # background patches: |twin| < BG_LEVEL everywhere in the patch (physical units)
 
 
 class Reps:
@@ -53,6 +55,18 @@ class Reps:
     def z(self, rep, m, a):
         with torch.no_grad():
             return self.codecs[rep].latents(m, a).numpy().astype(np.float64)
+
+    def fresh(self, y):
+        """Encode a normalised window now (all representations)."""
+        out = {}
+        for rep in ("ariadne", "untrained"):
+            e = self.codecs[rep].encode(np.ascontiguousarray(self.norm.inverse(y), np.float32),
+                                        normalisation=self.norm, axes=("x", "t"))
+            out[rep] = dict(codes=(e.morph, e.amp), vec=self.z(rep, e.morph, e.amp))
+        s, a = self.vq.encode(y)
+        out["patchvq"] = dict(codes=(s, a), vec=self.vq.dequantise(s, a))
+        out["raw"] = dict(vec=controls.raw_patches(y))
+        return out
 
     def window(self, y, toks, k, cf=False):
         """y: normalised (128, 128) window; toks: stored token dict; k: window index."""
@@ -106,18 +120,21 @@ def h1(R, split, n, eps_list):
                 for r in REPS_VEC:
                     rec[r + "_v"].append(reps[r]["vec"][core])
         rec = {k: np.concatenate(v) for k, v in rec.items()}
-        tr = rec["traj"] % 2 == 0
         y = rec["kappa"]
+        # 5 folds of trajectories, stratified by kappa (rank modulo 5): every fold spans the kappa range
+        kap_traj = {i: float(y[rec["traj"] == i][0]) for i in range(n)}
+        rank = {i: r_ for r_, i in enumerate(sorted(kap_traj, key=kap_traj.get))}
+        fold = np.array([rank[i] % N_FOLDS for i in rec["traj"]])
+        folds = [(fold != q, fold == q) for q in range(N_FOLDS)]
         out = dict(n_core_patches=int(len(y)), n_traj=n)
         for r in REPS_CODES:
             for key, K in (("morph", rec[r + "_m"]), ("amp", rec[r + "_a"]),
                            ("joint", np.c_[rec[r + "_m"], rec[r + "_a"]])):
-                sc, cov = [], []
-                for a_, b_ in ((tr, ~tr), (~tr, tr)):
-                    pred, seen = probing.lookup_regression(K[a_], y[a_], K[b_])
-                    sc.append(probing.r2(y[b_], pred))
+                pred, cov = np.empty_like(y), []
+                for a_, b_ in folds:
+                    pred[b_], seen = probing.lookup_regression(K[a_], y[a_], K[b_])
                     cov.append(seen)
-                out[f"{r}_{key}_r2"] = float(np.mean(sc))
+                out[f"{r}_{key}_r2"] = probing.r2(y, pred)
                 out[f"{r}_{key}_seen"] = float(np.mean(cov))
             # soliton vocabulary: per trajectory, morph codes on the core
             sets = {i: rec[r + "_m"][rec["traj"] == i] for i in range(n)}
@@ -139,10 +156,10 @@ def h1(R, split, n, eps_list):
                 stab.append(probing.jaccard(s0, s2))
             out[f"{r}_jaccard_same_soliton_w0_w2"] = float(np.mean(stab))
         for r in REPS_VEC:
-            sc = []
-            for a_, b_ in ((tr, ~tr), (~tr, tr)):
-                sc.append(probing.r2(y[b_], probing.knn_regression(rec[r + "_v"][a_], y[a_], rec[r + "_v"][b_])))
-            out[f"{r}_knn_r2"] = float(np.mean(sc))
+            pred = np.empty_like(y)
+            for a_, b_ in folds:
+                pred[b_] = probing.knn_regression(rec[r + "_v"][a_], y[a_], rec[r + "_v"][b_])
+            out[f"{r}_knn_r2"] = probing.r2(y, pred)
         res[f"{eps:.2f}"] = out
         print(f"[H1] eps {eps}: " + ", ".join(f"{k}={v:.3f}" for k, v in out.items()
                                               if k.endswith("r2")), flush=True)
@@ -153,6 +170,7 @@ def h1(R, split, n, eps_list):
 # H2
 # ──────────────────────────────────────────────────────────────────────────────
 def h2(R, split, n, eps_list):
+    rng = np.random.default_rng(0)
     rows = []
     examples = {}
     for eps in eps_list:
@@ -172,14 +190,28 @@ def h2(R, split, n, eps_list):
                 row = dict(eps=eps, traj=i, window=k, n_coll=n_coll,
                            d_phys=float(np.linalg.norm(U - V) / np.linalg.norm(V)),
                            max_phys=float(np.abs(U - V).max()))
-                for r in REPS_CODES:
-                    (ma, aa), (mb, bb) = ra[r]["codes"], rb[r]["codes"]
-                    row[f"{r}_morph"] = float((ma != mb).mean())
-                    row[f"{r}_amp"] = float((aa != bb).mean())
-                    row[f"{r}_any"] = float(((ma != mb) | (aa != bb)).mean())
-                for r in REPS_VEC:
-                    va, vb = ra[r]["vec"], rb[r]["vec"]
-                    row[f"{r}_vec"] = float(np.linalg.norm(va - vb) / max(np.linalg.norm(vb), 1e-300))
+                bg = (np.abs(controls.raw_patches(V)) < BG_LEVEL).all(1)
+                row["bg_fraction"] = float(bg.mean())
+                variants = [("", ra)]
+                if n_coll >= 1:
+                    # surrogate: the same radiation power spectrum with random phases, added to the twin
+                    Rr = U - V
+                    ph = np.angle(np.fft.fft2(rng.normal(size=Rr.shape)))
+                    S = V + np.fft.ifft2(np.abs(np.fft.fft2(Rr)) * np.exp(1j * ph)).real
+                    row["d_phys_surr"] = float(np.linalg.norm(S - V) / np.linalg.norm(V))
+                    variants.append(("_surr", R.fresh(R.norm.forward(S))))
+                for suf, rx in variants:
+                    for r in REPS_CODES:
+                        (ma, aa), (mb, bb) = rx[r]["codes"], rb[r]["codes"]
+                        ch = (ma != mb) | (aa != bb)
+                        row[f"{r}_morph{suf}"] = float((ma != mb).mean())
+                        row[f"{r}_amp{suf}"] = float((aa != bb).mean())
+                        row[f"{r}_any{suf}"] = float(ch.mean())
+                        row[f"{r}_any_bg{suf}"] = float(ch[bg].mean()) if bg.any() else float("nan")
+                        row[f"{r}_any_fg{suf}"] = float(ch[~bg].mean()) if (~bg).any() else float("nan")
+                    for r in REPS_VEC:
+                        va, vb = rx[r]["vec"], rb[r]["vec"]
+                        row[f"{r}_vec{suf}"] = float(np.linalg.norm(va - vb) / max(np.linalg.norm(vb), 1e-300))
                 rows.append(row)
                 if i == 0 and n_coll >= 1 and (eps not in examples):
                     examples[eps] = dict(window=k, U=U, V=V, morph_changed=(ra["ariadne"]["codes"][0]
@@ -203,10 +235,25 @@ def h2(R, split, n, eps_list):
     from scipy.stats import spearmanr
     post = [r for r in rows if r["n_coll"] >= 1]
     rho = {s: float(spearmanr([r["d_phys"] for r in post], [r[s] for r in post])[0]) for s in scores[2:]}
+    from scipy.stats import wilcoxon
+    surr = {}
+    for eps in eps_list:
+        sel = [r for r in rows if r["eps"] == eps and r["n_coll"] >= 1]
+        d = {}
+        for s in [f"{r}_any" for r in REPS_CODES] + [f"{r}_vec" for r in REPS_VEC] + ["d_phys"]:
+            a_ = np.array([r[s] for r in sel])
+            b_ = np.array([r[s + "_surr" if s != "d_phys" else "d_phys_surr"] for r in sel])
+            p = float(wilcoxon(a_, b_).pvalue) if len(sel) > 5 and np.any(a_ != b_) else float("nan")
+            d[s] = dict(median_real=float(np.median(a_)), median_surrogate=float(np.median(b_)),
+                        median_ratio=float(np.median(a_ / np.maximum(b_, 1e-300))), wilcoxon_p=p)
+        surr[f"{eps:.2f}"] = d
+    print("[H2] token change real / phase-randomised surrogate (median ratio): " + "; ".join(
+        f"{e}: ariadne {v['ariadne_any']['median_ratio']:.2f} vq {v['patchvq_any']['median_ratio']:.2f}"
+        for e, v in surr.items()), flush=True)
     print("[H2] AUC eps=0 vs eps (post): " + "; ".join(
         f"{e}: phys {a['d_phys']:.2f} ariadne {a['ariadne_any']:.2f} vq {a['patchvq_any']:.2f}"
         for e, a in aucs.items() if e.endswith("post")), flush=True)
-    return dict(rows=rows, summary=summ, auc=aucs, spearman_post=rho), examples
+    return dict(rows=rows, summary=summ, auc=aucs, spearman_post=rho, surrogate=surr), examples
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -293,9 +340,13 @@ def h3(D, eps_list, d_spec):
             else:
                 Xd = X[s]
             d = min(d_spec, Xd.shape[1])
-            o = probing.conservation_spectrum(Xd[tr[s]], D["group"][s][tr[s]], Xd[~tr[s]], D["group"][s][~tr[s]], d=d)
+            gte = D["group"][s][~tr[s]]
+            o = probing.conservation_spectrum(Xd[tr[s]], D["group"][s][tr[s]], Xd[~tr[s]], gte, d=d)
+            boot = probing.bootstrap_spectrum(Xd[~tr[s]], gte, o, n_boot=200, seed=0)
             res["spectra"][f"{fname}:{e:.2f}"] = dict(lam_train=o["lam_train"].tolist(),
-                                                      lam_test=o["lam_test"].tolist(), d=o["d"])
+                                                      lam_test=o["lam_test"].tolist(), d=o["d"],
+                                                      lam_test_lo=np.percentile(boot, 2.5, 0).tolist(),
+                                                      lam_test_hi=np.percentile(boot, 97.5, 0).tolist())
     # the oracle's 4th direction: KdV's fourth charge, conserved only at eps = 0
     print("[H3] test lambda_4 by eps: " + "; ".join(
         f"{f}: " + " ".join(f"{res['spectra'][f'{f}:{e:.2f}']['lam_test'][3]:.3f}" for e in eps_list)

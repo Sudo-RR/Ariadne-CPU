@@ -144,3 +144,22 @@ def conservation_spectrum(F_tr, g_tr, F_te=None, g_te=None, d=None, ridge=1e-9):
         Sw_t, St_t = _covs(Yt, g_te)
         out["lam_test"] = np.diag(Sw_t) / np.maximum(np.diag(St_t), 1e-300)
     return out
+
+
+def bootstrap_spectrum(F_te, g_te, spectrum, n_boot=200, seed=0):
+    """Held-out lambda of fixed directions (from conservation_spectrum) on trajectory-resampled test sets:
+    (n_boot, d) array for percentile intervals."""
+    F_te = np.asarray(F_te, np.float64)
+    g_te = np.asarray(g_te)
+    Y = (F_te - spectrum["mean"]) @ spectrum["directions"]
+    ug = np.unique(g_te)
+    idx = {g: np.flatnonzero(g_te == g) for g in ug}
+    rng = np.random.default_rng(seed)
+    out = np.empty((n_boot, Y.shape[1]))
+    for b in range(n_boot):
+        pick = rng.choice(ug, len(ug), replace=True)
+        rows = np.concatenate([idx[g] for g in pick])
+        grp = np.concatenate([np.full(len(idx[g]), j) for j, g in enumerate(pick)])
+        Sw, St = _covs(Y[rows], grp)
+        out[b] = np.diag(Sw) / np.maximum(np.diag(St), 1e-300)
+    return out
