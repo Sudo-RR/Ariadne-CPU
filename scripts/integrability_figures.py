@@ -32,6 +32,27 @@ plt.rcParams.update({"font.size": 9, "axes.edgecolor": "#bbbbbb", "axes.labelcol
                      "axes.titlesize": 9.5, "legend.frameon": False, "figure.dpi": 150})
 
 
+def lab(res, e):
+    if res.get("system", "kdv") == "kg":
+        return {"sine-Gordon": "sine-Gordon", "phi^4": "$\\phi^4$"}[res["eps_labels"][res["eps"].index(e)]]
+    return f"$\\varepsilon = {e:g}$"
+
+
+def xaxis(res, ax, values):
+    """x positions for eps-dependent summaries: log eps (0 drawn at 0.01) for KdV, categories for kg."""
+    if res.get("system", "kdv") == "kg":
+        ax.set_xticks(range(len(values)), [lab(res, e) for e in values])
+        ax.set_xlim(-0.5, len(values) - 0.5)
+        return list(range(len(values)))
+    ax.set_xscale("log")
+    ax.set_xlabel("$\\varepsilon$ (0 drawn at 0.01)")
+    return [max(e, 0.01) for e in values]
+
+
+def tname(res):
+    return "$\\kappa$" if res.get("target_name", "kappa") == "kappa" else "$v$"
+
+
 def save(fig, out, name):
     fig.savefig(out / f"{name}.pdf", bbox_inches="tight")
     fig.savefig(out / f"{name}.png", bbox_inches="tight", dpi=170)
@@ -42,19 +63,21 @@ def code_hue(c):
     return ((np.asarray(c, np.uint64) * np.uint64(2654435761)) % np.uint64(4096)).astype(float) / 4096.0
 
 
-def fig_worldlines(root, man, split, eps_pair, out):
+def fig_worldlines(root, man, split, eps_pair, out, res):
     fig, ax = plt.subplots(2, 2, figsize=(7.2, 4.6), sharex=True, sharey=True, constrained_layout=True)
     for c, e in enumerate(eps_pair):
-        f = probe_store.load_field(root, split, "pair", 0, e)
+        sysarg = None if res.get("system", "kdv") == "kdv" else res["system"]
+        f = probe_store.load_field(root, split, "pair", 0, e, sysarg)
         tok = probe_store.load_tokens(man["tokenizers"]["official"]["dir"], split, "pair", 0, e)
         T = f["u"].shape[1] * pd.DT_ROW
-        im = ax[0, c].imshow(f["u"], origin="lower", aspect="auto", cmap=SEQ, vmin=-0.1, vmax=2.9,
+        lo, hi = (-0.1, 2.9) if res.get("system", "kdv") == "kdv" else (-1.2, 1.2)
+        im = ax[0, c].imshow(f["u"], origin="lower", aspect="auto", cmap=SEQ, vmin=lo, vmax=hi,
                              extent=[0, T, -pd.L / 2, pd.L / 2], interpolation="nearest")
         M = np.concatenate([m.reshape(32, 32) for m in tok["morph"]], axis=1)
         ax[1, c].imshow(code_hue(M), origin="lower", aspect="auto", cmap="hsv", vmin=0, vmax=1,
                         extent=[0, T, -pd.L / 2, pd.L / 2], interpolation="nearest")
-        ax[0, c].set_title(f"$u(x,t)$, $\\varepsilon = {e:g}$")
-        ax[1, c].set_title(f"Ariadne morphology code per patch, $\\varepsilon = {e:g}$")
+        ax[0, c].set_title(("$u(x,t)$, " if res.get("system", "kdv") == "kdv" else "$\\chi(x,t)$, ") + lab(res, e))
+        ax[1, c].set_title("Ariadne morphology code per patch, " + lab(res, e))
         for r in range(2):
             for k in range(1, f["u"].shape[1] // pd.W):
                 ax[r, c].axvline(k * pd.W * pd.DT_ROW, color="white", lw=0.6)
@@ -74,11 +97,11 @@ def fig_h1(res, out):
     for j, r in enumerate(reps):
         ys = [h.get(f"{r}_{m}_r2" if m != "knn" else f"{r}_knn_r2", np.nan) for m, _ in metrics]
         ax[0].bar(np.arange(4) + (j - 1.5) * w, ys, w, color=REP_COLOR[r], label=REP_NAME[r])
-    ax[0].set_xticks(range(4), [lab for _, lab in metrics])
+    ax[0].set_xticks(range(4), [m_lab for _, m_lab in metrics])
     ax[0].set_ylim(-0.2, 1)
     ax[0].axhline(0, color=INK2, lw=0.6)
-    ax[0].set_ylabel("held-out $R^2$ of $\\kappa$")
-    ax[0].set_title("$\\kappa$ from one core patch")
+    ax[0].set_ylabel("held-out $R^2$ of " + tname(res))
+    ax[0].set_title(tname(res) + " from one core patch")
     ax[0].legend(fontsize=7, ncol=2, loc="lower left")
     for r in ("ariadne", "untrained", "patchvq"):
         jd = h[f"{r}_jaccard_vs_dkappa"]
@@ -86,7 +109,7 @@ def fig_h1(res, out):
         ax[1].plot([len(jd)], [h[f"{r}_jaccard_same_soliton_w0_w2"]], "D", color=REP_COLOR[r], ms=5)
         labels = list(jd) + ["same\nsoliton"]
     ax[1].set_xticks(range(len(labels)), labels, fontsize=7)
-    ax[1].set_xlabel("$|\\kappa_i-\\kappa_j|$")
+    ax[1].set_xlabel("$|\\Delta " + tname(res).strip("$") + "|$")
     ax[1].set_ylabel("Jaccard of core code sets")
     ax[1].set_title("soliton vocabulary overlap")
     save(fig, out, "h1")
@@ -102,7 +125,7 @@ def fig_h2(res, out):
                 sel = [x for x in rows if x["eps"] == e and ((x["n_coll"] == 0) == (typ == "pre"))]
                 ax[c].scatter([x["d_phys"] for x in sel], [x[f"{r}_any"] for x in sel], s=10,
                               facecolors=mfc or EPS_RAMP[j], edgecolors=EPS_RAMP[j], lw=0.8,
-                              label=f"$\\varepsilon={e:g}$" if typ == "post" else None)
+                              label=lab(res, e) if typ == "post" else None)
         ax[c].set_xscale("log")
         ax[c].set_xlabel("$\\|U-V\\|_2/\\|V\\|_2$")
         ax[c].set_title(f"{REP_NAME[r]}: token change")
@@ -110,32 +133,31 @@ def fig_h2(res, out):
     ax[0].set_ylabel("share of patches changed")
     ax[0].legend(fontsize=6.5, loc="upper left")
     sur = res["H2"]["surrogate"]
+    xs = xaxis(res, ax[2], eps_list)
     for r in ("ariadne", "patchvq", "untrained"):
-        ax[2].plot([max(e, 0.01) for e in eps_list], [sur[f"{e:.2f}"][f"{r}_any"]["median_ratio"] for e in eps_list],
+        ax[2].plot(xs, [sur[f"{e:.2f}"][f"{r}_any"]["median_ratio"] for e in eps_list],
                    "o-", color=REP_COLOR[r], ms=4, label=REP_NAME[r])
     ax[2].axhline(1, color=INK2, ls=":", lw=0.8)
-    ax[2].set_xscale("log")
     ax[2].set_ylim(0, 1.3)
-    ax[2].set_xlabel("$\\varepsilon$ (0 drawn at 0.01)")
     ax[2].set_ylabel("real / surrogate (median)")
     ax[2].set_title("radiation vs random-phase surrogate")
     ax[2].legend(fontsize=6.5)
     save(fig, out, "h2")
 
 
-def fig_h2_maps(ex, eps_pair, out):
+def fig_h2_maps(ex, eps_pair, out, res):
     have = [e for e in eps_pair if f"U_{e:.2f}" in ex]
     fig, ax = plt.subplots(len(have), 3, figsize=(7.2, 2.3 * len(have)), constrained_layout=True, squeeze=False)
     for r, e in enumerate(have):
         d = ex[f"U_{e:.2f}"] - ex[f"V_{e:.2f}"]
         a = float(np.abs(d).max())
         ax[r, 0].imshow(d, origin="lower", aspect="auto", cmap=DIV, vmin=-a, vmax=a)
-        ax[r, 0].set_title(f"$U-V$, $\\varepsilon={e:g}$ (range $\\pm${a:.0e})")
-        for c, (k, lab) in enumerate((("morph_changed", "Ariadne morph. changed"),
+        ax[r, 0].set_title(f"$U-V$, {lab(res, e)} (range $\\pm${a:.0e})")
+        for c, (k, title) in enumerate((("morph_changed", "Ariadne morph. changed"),
                                       ("vq_changed", "PatchVQ shape changed")), 1):
             ax[r, c].imshow(ex[f"{k}_{e:.2f}"].reshape(32, 32), origin="lower", aspect="auto",
                             cmap=LinearSegmentedColormap.from_list("ch", ["#efefef", "#dc3c3d"]), vmin=0, vmax=1)
-            ax[r, c].set_title(lab)
+            ax[r, c].set_title(title)
         for c in range(3):
             ax[r, c].set_xticks([])
             ax[r, c].set_yticks([])
@@ -150,8 +172,11 @@ def fig_h3(res, out):
     P = res["H3"]["probes"]
     feats = ["oracle", "ariadne_pooled", "ariadne_hist", "untrained_pooled", "untrained_hist", "patchvq_pooled",
              "patchvq_hist", "raw_pooled", "raw_linear"]
-    targets = ["T1", "T2", "T3", "T4", "lax_N", "lax_kmax", "lax_ksum"]
-    tlab = ["$T_1$", "$T_2$", "$T_3$", "$T_4$", "$N$", "$\\kappa_{\\max}$", "$\\sum\\kappa$"]
+    targets = res.get("targets", ["T1", "T2", "T3", "T4", "lax_N", "lax_kmax", "lax_ksum"])
+    nice = {"T1": "$T_1$", "T2": "$T_2$", "T3": "$T_3$", "T4": "$T_4$", "lax_N": "$N$", "lax_kmax": "$\\kappa_{\\max}$",
+            "lax_ksum": "$\\sum\\kappa$", "E": "$E$", "P": "$P$", "Q3p": "$Q_3^+$", "Q3m": "$Q_3^-$",
+            "n_kinks": "kinks"}
+    tlab = [nice.get(t, t) for t in targets]
     Z = np.array([[P[f"{f}:{t}"]["r2_all"] for t in targets] for f in feats])
     fig, ax = plt.subplots(figsize=(6.4, 3.4), constrained_layout=True)
     im = ax.imshow(np.clip(Z, 0, 1), cmap=SEQ, vmin=0, vmax=1, aspect="auto")
@@ -174,24 +199,23 @@ def fig_spectra(res, out):
             S = res["H3"]["spectra"][f"{f}:{e:.2f}"]
             lam = np.maximum(S["lam_test"], 1e-8)
             ax[c].plot(np.arange(1, len(lam) + 1), lam, "o-", color=EPS_RAMP[j], ms=3, lw=1.2,
-                       label=f"$\\varepsilon={e:g}$")
+                       label=lab(res, e))
         ax[c].set_yscale("log")
         ax[c].xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
         ax[c].set_title(REP_NAME[f.split("_")[0]])
         ax[c].set_xlabel("direction $j$")
     ax[0].set_ylabel("held-out $\\lambda_j$")
     ax[0].legend(fontsize=6, loc="lower right")
+    j = res.get("key_direction", 3)
+    x = xaxis(res, ax[4], eps_list)
     for f in feats:
         S = [res["H3"]["spectra"][f"{f}:{e:.2f}"] for e in eps_list]
-        y = np.array([max(s["lam_test"][3], 1e-8) for s in S])
-        lo = np.array([max(s["lam_test_lo"][3], 1e-8) for s in S])
-        hi = np.array([max(s["lam_test_hi"][3], 1e-8) for s in S])
-        x = [max(e, 0.01) for e in eps_list]
+        y = np.array([max(s["lam_test"][j], 1e-8) for s in S])
+        lo = np.array([max(s["lam_test_lo"][j], 1e-8) for s in S])
+        hi = np.array([max(s["lam_test_hi"][j], 1e-8) for s in S])
         ax[4].plot(x, y, "o-", color=REP_COLOR[f.split("_")[0]], ms=3, label=REP_NAME[f.split("_")[0]])
         ax[4].fill_between(x, lo, hi, color=REP_COLOR[f.split("_")[0]], alpha=0.15, lw=0)
-    ax[4].set_xscale("log")
-    ax[4].set_title("$\\lambda_4$ vs $\\varepsilon$")
-    ax[4].set_xlabel("$\\varepsilon$ (0 at 0.01)")
+    ax[4].set_title(f"$\\lambda_{j + 1}$ (first non-shared)")
     ax[4].legend(fontsize=6)
     ax[0].set_ylim(1e-8, 2)
     save(fig, out, "h3_spectra")
@@ -206,14 +230,15 @@ def main():
     a = ap.parse_args()
     root, out = Path(a.root), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    man = json.loads((root / f"manifest_{a.split}.json").read_text())
     res = json.loads((Path(a.results) / "results.json").read_text())
+    prefix = "" if res.get("system", "kdv") == "kdv" else f"{res['system']}_"
+    man = json.loads((root / f"manifest_{prefix}{a.split}.json").read_text())
     ex = dict(np.load(Path(a.results) / "h2_examples.npz"))
     eps_pair = (res["eps"][0], res["eps"][-1])
-    fig_worldlines(root, man, a.split, eps_pair, out)
+    fig_worldlines(root, man, a.split, eps_pair, out, res)
     fig_h1(res, out)
     fig_h2(res, out)
-    fig_h2_maps(ex, eps_pair, out)
+    fig_h2_maps(ex, eps_pair, out, res)
     fig_h3(res, out)
     fig_spectra(res, out)
     print(f"figures -> {out}")

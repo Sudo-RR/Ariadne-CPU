@@ -30,12 +30,11 @@ import torch
 
 from ariadne_cpu.integrable import controls, probe_store, probing
 from ariadne_cpu.integrable import probe_data as pd
+from ariadne_cpu.integrable.systems import SYSTEMS
 from ariadne_cpu.normalise import from_dict
-from ariadne_cpu.physics import kdv
 
 REPS_CODES = ("ariadne", "untrained", "patchvq")
 REPS_VEC = ("ariadne", "untrained", "patchvq", "raw")
-LAX_MIN = 0.25
 N_FOLDS = 5
 BG_LEVEL = 0.01          # background patches: |twin| < BG_LEVEL everywhere in the patch (physical units)
 
@@ -45,10 +44,13 @@ class Reps:
 
     def __init__(self, root, manifest, checkpoint, threads):
         from ariadne_cpu.runtime import Tokenizer
+        self.system = manifest.get("system", "kdv")
+        self.S = SYSTEMS[self.system]
+        self.sysarg = None if self.system == "kdv" else self.system
         self.root = Path(root)
         self.norm = from_dict(manifest["normalisation"])
         self.dirs = {k: v["dir"] for k, v in manifest["tokenizers"].items()}
-        self.vq = controls.PatchVQ.load(self.root / f"patchvq_{probe_store.physics_key()}.npz")
+        self.vq = controls.PatchVQ.load(self.root / f"patchvq_{probe_store.physics_key(self.sysarg)}.npz")
         self.codecs = dict(ariadne=Tokenizer.from_checkpoint(checkpoint, threads=threads),
                            untrained=controls.untrained_tokenizer(checkpoint, seed=0, threads=threads))
 
@@ -82,7 +84,7 @@ class Reps:
 
 
 def load_traj(R, split, fam, i, eps):
-    f = probe_store.load_field(R.root, split, fam, i, eps)
+    f = probe_store.load_field(R.root, split, fam, i, eps, R.sysarg)
     toks = {k: probe_store.load_tokens(d, split, fam, i, eps) for k, d in R.dirs.items()}
     return f, toks
 
@@ -101,14 +103,15 @@ def h1(R, split, n, eps_list):
         rec = defaultdict(list)
         for i in range(n):
             f, toks = load_traj(R, split, "single", i, eps)
-            kap, x0 = f["params"]["kappas"][0], f["params"]["x0s"][0]
-            w = 1.0 / float(pd.kb.beta(kap, eps))
             for k, U in enumerate(windows_of(f)):
                 t = (np.arange(k * pd.W, (k + 1) * pd.W) + 0.5) * pd.DT_ROW
                 tp = pd.patch_times(t)
-                xs = (x0 + float(pd.kb.speed(kap)) * tp + pd.L / 2) % pd.L - pd.L / 2
-                dist = np.abs((xp[:, None] - xs[None, :] + pd.L / 2) % pd.L - pd.L / 2)   # (32 bi, 32 bj)
-                core = (dist < 0.5 * w).reshape(-1)
+                kap, paths = R.S.h1(f["params"], eps, tp)          # target (kappa or v), [(x path at tp, width)]
+                core = np.zeros((32, 32), bool)
+                for xs, w in paths:
+                    dist = np.abs((xp[:, None] - xs[None, :] + pd.L / 2) % pd.L - pd.L / 2)   # (32 bi, 32 bj)
+                    core |= dist < 0.5 * w
+                core = core.reshape(-1)
                 reps = R.window(R.norm.forward(U), toks, k)
                 rec["traj"].append(np.full(core.sum(), i))
                 rec["window"].append(np.full(core.sum(), k))
@@ -140,7 +143,7 @@ def h1(R, split, n, eps_list):
             sets = {i: rec[r + "_m"][rec["traj"] == i] for i in range(n)}
             kap_of = {i: rec["kappa"][rec["traj"] == i][0] for i in range(n)}
             out[f"{r}_codes_per_core_patch"] = float(np.mean([len(np.unique(s)) / len(s) for s in sets.values()]))
-            bins = [0, 0.05, 0.1, 0.2, 0.4, 0.8]
+            bins = [0, 0.05, 0.1, 0.2, 0.4, 0.8, 2.0]
             jb = defaultdict(list)
             for i in range(n):
                 for j in range(i + 1, n):
@@ -176,15 +179,11 @@ def h2(R, split, n, eps_list):
     for eps in eps_list:
         for i in range(n):
             f, toks = load_traj(R, split, "pair", i, eps)
-            k1, k2 = f["params"]["kappas"]
-            dc = 4 * (k1 * k1 - k2 * k2)
-            t_coll = [pd.PAIR_D0 / dc + j * pd.L / dc for j in range(10)]
             for k, U in enumerate(windows_of(f)):
                 if not f["cf_valid"][k]:
                     continue
                 V = f["cf"][k].astype(np.float64)
-                t0 = k * pd.W * pd.DT_ROW
-                n_coll = int(sum(tc < t0 for tc in t_coll))
+                n_coll = R.S.n_collisions(f, k, eps)
                 ra = R.window(R.norm.forward(U), toks, k)
                 rb = R.window(R.norm.forward(V), toks, k, cf=True)
                 row = dict(eps=eps, traj=i, window=k, n_coll=n_coll,
@@ -267,7 +266,7 @@ def h2_sensitivity(R, split, n_windows=6, deltas=SENS_DELTAS, seed=0):
     out["raw_rel"] = []
     used = 0
     for i in range(64):
-        f, toks = load_traj(R, split, "pair", i, 0.0)
+        f, toks = load_traj(R, split, "pair", i, R.S.integrable_eps)
         if not f["cf_valid"][0]:
             continue
         U = windows_of(f)[0]
@@ -302,15 +301,6 @@ def h2_sensitivity(R, split, n_windows=6, deltas=SENS_DELTAS, seed=0):
 # ──────────────────────────────────────────────────────────────────────────────
 # H3
 # ──────────────────────────────────────────────────────────────────────────────
-def oracle_features(U):
-    """Window means (over rows) of x-integrals of 7 local densities of the physical field."""
-    rows = U.T
-    ux, uxx = kdv.derivative(rows, pd.L, 1), kdv.derivative(rows, pd.L, 2)
-    dens = [rows, rows ** 2, rows ** 3, ux ** 2, rows ** 4, rows * ux ** 2, uxx ** 2]
-    dx = pd.L / rows.shape[1]
-    return np.array([d.sum(1).mean() * dx for d in dens])
-
-
 def h3_collect(R, split, counts, eps_list):
     data = defaultdict(list)
     for eps in eps_list:
@@ -323,12 +313,8 @@ def h3_collect(R, split, counts, eps_list):
                     data["group"].append(f"{fam}{i}")
                     data["index"].append(i)
                     data["window"].append(k)
-                    T = pd.kdv_densities(U.T)
-                    data["targets"].append(np.r_[T.mean(0), [0, 0, 0]])
-                    kap = pd.lax_kappas(U[:, pd.W // 2])
-                    kap = kap[kap > LAX_MIN]
-                    data["targets"][-1][4:] = [len(kap), kap.max() if len(kap) else 0.0, kap.sum()]
-                    data["oracle"].append(oracle_features(U))
+                    data["targets"].append(R.S.h3_targets(f, k, eps))
+                    data["oracle"].append(R.S.oracle(f, k, eps))
                     for r in ("ariadne", "untrained", "patchvq"):
                         m, a = reps[r]["codes"]
                         h = np.zeros(8192 + 1024)
@@ -344,12 +330,12 @@ def h3_collect(R, split, counts, eps_list):
     return out
 
 
-TARGETS = ("T1", "T2", "T3", "T4", "lax_N", "lax_kmax", "lax_ksum")
 FEATS = ("oracle", "ariadne_pooled", "ariadne_hist", "untrained_pooled", "untrained_hist", "patchvq_pooled",
          "patchvq_hist", "raw_pooled", "raw_linear")
 
 
-def h3(D, eps_list, d_spec):
+def h3(D, eps_list, d_spec, S):
+    TARGETS = S.h3_targets_names
     tr = D["index"] % 2 == 0
     res = dict(probes={}, sample_efficiency={}, spectra={})
     for fname in FEATS:
@@ -363,7 +349,7 @@ def h3(D, eps_list, d_spec):
     groups_tr = np.unique(D["group"][tr])
     rng = np.random.default_rng(0)
     for fname in ("oracle", "ariadne_pooled", "patchvq_pooled", "raw_pooled", "ariadne_hist"):
-        for tn in ("T3", "T4", "lax_kmax"):
+        for tn in S.sample_eff_targets:
             y = D["targets"][:, TARGETS.index(tn)]
             curve = []
             for frac in (0.125, 0.25, 0.5, 1.0):
@@ -391,8 +377,9 @@ def h3(D, eps_list, d_spec):
                                                       lam_test_lo=np.percentile(boot, 2.5, 0).tolist(),
                                                       lam_test_hi=np.percentile(boot, 97.5, 0).tolist())
     # the oracle's 4th direction: KdV's fourth charge, conserved only at eps = 0
-    print("[H3] test lambda_4 by eps: " + "; ".join(
-        f"{f}: " + " ".join(f"{res['spectra'][f'{f}:{e:.2f}']['lam_test'][3]:.3f}" for e in eps_list)
+    j = S.key_direction
+    print(f"[H3] test lambda_{j + 1} by eps: " + "; ".join(
+        f"{f}: " + " ".join(f"{res['spectra'][f'{f}:{e:.2f}']['lam_test'][j]:.3f}" for e in eps_list)
         for f in ("oracle", "ariadne_pooled", "patchvq_pooled", "raw_pooled")), flush=True)
     return res
 
@@ -411,6 +398,7 @@ def _jsonable(o):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--system", default="kdv", choices=sorted(SYSTEMS))
     ap.add_argument("--split", required=True)
     ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
     ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
@@ -420,19 +408,24 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     root = Path(a.root)
-    man = json.loads((root / f"manifest_{a.split}.json").read_text())
+    ap_sys = a.system
+    prefix = "" if ap_sys == "kdv" else f"{ap_sys}_"
+    man = json.loads((root / f"manifest_{prefix}{a.split}.json").read_text())
     R = Reps(root, man, a.checkpoint, a.threads)
     eps_list = man["eps"]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
-    res = dict(split=a.split, counts=man["counts"], eps=eps_list, normalisation=man["normalisation"],
-               physics_key=man["physics_key"])
+    S = R.S
+    res = dict(system=R.system, split=a.split, counts=man["counts"], eps=eps_list,
+               eps_labels=[S.label(e) for e in eps_list], key_direction=S.key_direction,
+               target_name=S.target_name, targets=list(S.h3_targets_names),
+               normalisation=man["normalisation"], physics_key=man["physics_key"])
     res["H1"] = h1(R, a.split, man["counts"]["single"], eps_list)
     res["H2"], ex = h2(R, a.split, man["counts"]["pair"], eps_list)
     res["H2"]["sensitivity"] = h2_sensitivity(R, a.split)
     D = h3_collect(R, a.split, man["counts"], eps_list)
-    res["H3"] = h3(D, eps_list, a.d)
+    res["H3"] = h3(D, eps_list, a.d, S)
     res["seconds"] = time.perf_counter() - t0
     (out / "results.json").write_text(json.dumps(_jsonable(res), indent=1))
     np.savez_compressed(out / "h2_examples.npz", **{f"{k}_{e:.2f}": v for e, d in ex.items() for k, v in d.items()})

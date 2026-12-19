@@ -16,27 +16,29 @@ from pathlib import Path
 
 import numpy as np
 
-from ariadne_cpu.integrable import probe_data as pd
-
-PHYSICS_VERSION = 1
+W = 128                      # rows (time samples) per window
 
 
-def physics_key() -> str:
-    rec = dict(L=pd.L, N=pd.N_GRID, N_fine=pd.N_FINE, dt_row=pd.DT_ROW, dt_solver=pd.DT_SOLVER, W=pd.W,
-               d_sep=pd.D_SEP, d0=pd.PAIR_D0, families=pd.FAMILIES, v=PHYSICS_VERSION)
-    return hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:12]
+def _system(system):
+    from ariadne_cpu.integrable.systems import SYSTEMS
+    return SYSTEMS[system or "kdv"]
+
+
+def physics_key(system=None) -> str:
+    """Cache key of the physics settings of a system (KdV by default; unchanged from the first KdV runs)."""
+    return _system(system).physics_key()
 
 
 def name(family, index, eps) -> str:
     return f"{family}_{index:04d}_eps{eps:.2f}.npz"
 
 
-def field_path(root, split, family, index, eps) -> Path:
-    return Path(root) / f"fields_{physics_key()}" / split / name(family, index, eps)
+def field_path(root, split, family, index, eps, system=None) -> Path:
+    return Path(root) / f"fields_{physics_key(system)}" / split / name(family, index, eps)
 
 
-def token_dir(root, tokenizer_tag, norm) -> Path:
-    k = hashlib.sha256(json.dumps(dict(t=tokenizer_tag, n=norm.to_dict(), p=physics_key()),
+def token_dir(root, tokenizer_tag, norm, system=None) -> Path:
+    k = hashlib.sha256(json.dumps(dict(t=tokenizer_tag, n=norm.to_dict(), p=physics_key(system)),
                                   sort_keys=True).encode()).hexdigest()[:12]
     return Path(root) / f"tokens_{k}"
 
@@ -48,43 +50,35 @@ def _atomic_savez(p: Path, **arrays):
     tmp.replace(p)
 
 
-def build_field(root, split, family, index, eps) -> Path:
-    p = field_path(root, split, family, index, eps)
+def build_field(root, split, family, index, eps, system=None) -> Path:
+    p = field_path(root, split, family, index, eps, system)
     if p.is_file():
         return p
-    tr = pd.trajectory(family, eps, split, index)
-    n = tr.n_windows
-    cf = np.zeros((n, pd.N_GRID, pd.W), np.float32)
-    valid = np.zeros(n, bool)
-    infos = []
-    for k in range(n):
-        if family == "pair":
-            V, info = pd.counterfactual(tr, k)
-            if V is not None:
-                cf[k], valid[k] = V, True
-        else:
-            info = {}
-        infos.append(info)
-    _atomic_savez(p, u=tr.u.astype(np.float32), params=np.array(json.dumps(tr.params)), cf=cf, cf_valid=valid,
-                  cf_info=np.array(json.dumps(infos)))
+    A = _system(system).build_arrays(split, family, index, eps)
+    A["params"] = np.array(json.dumps(A["params"]))
+    A["cf_info"] = np.array(json.dumps(A["cf_info"]))
+    _atomic_savez(p, **A)
     return p
 
 
-def load_field(root, split, family, index, eps) -> dict:
-    with np.load(field_path(root, split, family, index, eps), allow_pickle=False) as z:
-        return dict(u=z["u"], params=json.loads(str(z["params"])), cf=z["cf"], cf_valid=z["cf_valid"],
-                    cf_info=json.loads(str(z["cf_info"])), family=family, index=index, eps=eps, split=split)
+def load_field(root, split, family, index, eps, system=None) -> dict:
+    with np.load(field_path(root, split, family, index, eps, system), allow_pickle=False) as z:
+        out = {k: z[k] for k in z.files}
+    out["params"] = json.loads(str(out["params"]))
+    out["cf_info"] = json.loads(str(out["cf_info"]))
+    out.update(family=family, index=index, eps=eps, split=split)
+    return out
 
 
-def build_tokens(root, tokdir, codec, norm, split, family, index, eps) -> Path:
+def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=None) -> Path:
     p = Path(tokdir) / split / name(family, index, eps)
     if p.is_file():
         return p
-    f = load_field(root, split, family, index, eps)
-    n = f["u"].shape[1] // pd.W
+    f = load_field(root, split, family, index, eps, system)
+    n = f["u"].shape[1] // W
     out = {k: np.zeros((n, 1024), np.int16) for k in ("morph", "amp", "cf_morph", "cf_amp")}
     for k in range(n):
-        e = codec.encode(np.ascontiguousarray(f["u"][:, k * pd.W:(k + 1) * pd.W]), normalisation=norm, axes=("x", "t"))
+        e = codec.encode(np.ascontiguousarray(f["u"][:, k * W:(k + 1) * W]), normalisation=norm, axes=("x", "t"))
         out["morph"][k], out["amp"][k] = e.morph, e.amp
         if f["cf_valid"][k]:
             e = codec.encode(np.ascontiguousarray(f["cf"][k]), normalisation=norm, axes=("x", "t"))

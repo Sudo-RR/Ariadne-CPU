@@ -32,6 +32,24 @@ SEQ = [[0, "#f4f8fe"], [0.25, "#9dc8f7"], [0.5, "#338ced"], [0.75, "#1757ac"], [
 DIV = [[0, "#1757ac"], [0.5, "#efefef"], [1, "#dc3c3d"]]
 
 
+CTX = dict(system="kdv", labels={}, sysarg=None, tname="kappa", keydir=3)
+
+
+def LAB(e):
+    return CTX["labels"].get(float(e), f"eps = {e:g}")
+
+
+def KDV():
+    return CTX["system"] == "kdv"
+
+
+def eps_x(values):
+    """x values and axis settings for eps-dependent summaries."""
+    if KDV():
+        return [max(e, 0.01) for e in values], dict(type="log", title_text="eps (0 plotted at 0.01)")
+    return [LAB(e) for e in values], dict(type="category", title_text="theory")
+
+
 def layout(fig, title, h=420):
     fig.update_layout(title=dict(text=title, font=dict(size=15, color=INK), x=0, xanchor="left"), height=h,
                       paper_bgcolor=SURF, plot_bgcolor=SURF, font=dict(family="Inter, Segoe UI, sans-serif",
@@ -50,7 +68,7 @@ def code_hue(codes):
 
 
 def load_pair(root, man, split, i, eps):
-    f = probe_store.load_field(root, split, "pair", i, eps)
+    f = probe_store.load_field(root, split, "pair", i, eps, CTX["sysarg"])
     tok = probe_store.load_tokens(man["tokenizers"]["official"]["dir"], split, "pair", i, eps)
     return f, tok
 
@@ -62,14 +80,15 @@ def morph_map(tok):
 
 def fig_worldlines(root, man, split, eps_pair):
     fig = make_subplots(rows=2, cols=2, shared_xaxes=True, shared_yaxes=True, horizontal_spacing=0.06,
-                        vertical_spacing=0.1, subplot_titles=[f"u(x, t), eps = {e:g}" for e in eps_pair]
-                        + [f"Ariadne morphology code per patch, eps = {e:g}" for e in eps_pair])
+                        vertical_spacing=0.1, subplot_titles=[("u(x, t), " if KDV() else "chi(x, t), ") + LAB(e) for e in eps_pair]
+                        + ["Ariadne morphology code per patch, " + LAB(e) for e in eps_pair])
     for c, e in enumerate(eps_pair, 1):
         f, tok = load_pair(root, man, split, 0, e)
         u = f["u"][:, ::2]
         t = (np.arange(f["u"].shape[1]) + 0.5)[::2] * pd.DT_ROW
         x = np.linspace(-pd.L / 2, pd.L / 2, 129)[:-1] + pd.L / 256
-        fig.add_trace(go.Heatmap(z=u, x=t, y=x, colorscale=SEQ, zmin=-0.1, zmax=2.9, showscale=(c == 2),
+        zlo, zhi = (-0.1, 2.9) if KDV() else (-1.2, 1.2)
+        fig.add_trace(go.Heatmap(z=u, x=t, y=x, colorscale=SEQ, zmin=zlo, zmax=zhi, showscale=(c == 2),
                                  colorbar=dict(title="u", len=0.42, y=0.79, x=1.01),
                                  hovertemplate="t %{x:.2f}<br>x %{y:.2f}<br>u %{z:.4f}<extra></extra>"),
                       row=1, col=c)
@@ -95,7 +114,7 @@ def fig_animation(root, man, split, eps_pair, step=8):
     n_rows = fs[0][0]["u"].shape[1]
     rows = list(range(0, n_rows, step))
     fig = make_subplots(rows=2, cols=2, row_heights=[0.8, 0.2], vertical_spacing=0.08, shared_xaxes=True,
-                        subplot_titles=[f"eps = {e:g}" for e in eps_pair] + ["tokens at this time", "tokens at this time"])
+                        subplot_titles=[LAB(e) for e in eps_pair] + ["tokens at this time", "tokens at this time"])
 
     def traces(r):
         out = []
@@ -105,7 +124,8 @@ def fig_animation(root, man, split, eps_pair, step=8):
             ax_h = dict(xaxis="x3" if c == 0 else "x4", yaxis="y3" if c == 0 else "y4")
             out.append(go.Scatter(x=x, y=u, mode="lines", line=dict(color=REP_COLOR["ariadne"], width=2),
                                   name="u", showlegend=(c == 0), **ax_l))
-            out.append(go.Scatter(x=x, y=np.minimum(u, 0) * 100, mode="lines", **ax_l,
+            rad = np.minimum(u, 0) * 100 if KDV() else np.full_like(u, np.nan)
+            out.append(go.Scatter(x=x, y=rad, mode="lines", **ax_l,
                                   line=dict(color="#dc3c3d", width=1.5), name="negative part x 100 (radiation)",
                                   showlegend=(c == 0)))
             k, col = r // pd.W, (r % pd.W) // 4
@@ -132,7 +152,7 @@ def fig_animation(root, man, split, eps_pair, step=8):
                                                       args=[[None], dict(mode="immediate",
                                                                          frame=dict(duration=0))])])],
                       sliders=[dict(steps=steps, x=0.16, len=0.84, y=-0.1, currentvalue=dict(prefix="t = "))])
-    fig.update_yaxes(range=[-1.2, 3.0], row=1)
+    fig.update_yaxes(range=[-1.2, 3.0] if KDV() else [-1.9, 1.9], row=1)
     fig.update_yaxes(showticklabels=False, range=[-1, 1], showgrid=False, row=2)
     fig.update_xaxes(title_text="x", row=2)
     fig = layout(fig, "Collision movie: the field and its Ariadne token strip (red: negative part x 100, the "
@@ -144,8 +164,8 @@ def fig_animation(root, man, split, eps_pair, step=8):
 def fig_h1(res):
     h = res["H1"][f"{res['eps'][0]:.2f}"]
     fig = make_subplots(rows=1, cols=2, column_widths=[0.55, 0.45], horizontal_spacing=0.12,
-                        subplot_titles=["kappa from ONE core patch: held-out R^2",
-                                        "shared vocabulary of two solitons (Jaccard) vs their kappa difference"])
+                        subplot_titles=[f"{CTX['tname']} from ONE core patch: held-out R^2",
+                                        f"shared vocabulary of two solitons (Jaccard) vs their {CTX['tname']} difference"])
     metrics = [("morph", "morphology code"), ("amp", "amplitude code"), ("joint", "both codes"), ("knn", "vector (kNN)")]
     for rep in ("ariadne", "untrained", "patchvq", "raw"):
         ys = [h.get(f"{rep}_{m}_r2" if m != "knn" else f"{rep}_knn_r2") for m, _ in metrics]
@@ -162,7 +182,7 @@ def fig_h1(res):
                                  showlegend=False, name=REP_NAME[rep]), row=1, col=2)
     fig.update_layout(barmode="group")
     fig.update_yaxes(range=[-0.1, 1], row=1, col=1)
-    fig.update_xaxes(title_text="|kappa_i - kappa_j|", row=1, col=2)
+    fig.update_xaxes(title_text=f"|delta {CTX['tname']}|", row=1, col=2)
     return layout(fig, "H1 - solitons as words (KdV, single solitary waves)", h=440)
 
 
@@ -179,7 +199,7 @@ def fig_h2(res, ex):
                 sel = [r for r in rows if r["eps"] == e and ((r["n_coll"] == 0) == (typ == "pre"))]
                 fig.add_trace(go.Scatter(x=[r["d_phys"] for r in sel], y=[r[f"{rep}_any"] for r in sel],
                                          mode="markers", marker=dict(size=8, color=EPS_RAMP[j], symbol=sym),
-                                         name=f"eps {e:g} ({typ})", showlegend=(c == 1),
+                                         name=f"{LAB(e)} ({typ})", showlegend=(c == 1),
                                          hovertemplate="d_phys %{x:.2e}<br>token change %{y:.3f}<extra></extra>"),
                               row=1, col=c)
         fig.update_xaxes(type="log", title_text="physical difference from the ideal-elastic twin (rel. L2)",
@@ -189,12 +209,12 @@ def fig_h2(res, ex):
                           ("patchvq_any", REP_NAME["patchvq"], REP_COLOR["patchvq"]),
                           ("untrained_any", REP_NAME["untrained"], REP_COLOR["untrained"])):
         ys = [sur[f"{e:.2f}"][s]["median_ratio"] for e in eps_list]
-        fig.add_trace(go.Scatter(x=[max(e, 0.01) for e in eps_list], y=ys, mode="lines+markers", name=lab,
+        fig.add_trace(go.Scatter(x=eps_x(eps_list)[0], y=ys, mode="lines+markers", name=lab,
                                  line=dict(color=color, width=2), marker=dict(size=8), showlegend=False),
                       row=1, col=3)
     fig.add_hline(y=1, line=dict(color=INK2, dash="dot", width=1), row=1, col=3)
     fig.update_yaxes(range=[0, 1.3], title_text="token change: real / surrogate (median)", row=1, col=3)
-    fig.update_xaxes(type="log", title_text="eps (0 plotted at 0.01)", row=1, col=3)
+    fig.update_xaxes(**eps_x(eps_list)[1], row=1, col=3)
     fig.update_yaxes(title_text="token change", col=1)
     return layout(fig, "H2 - elastic scattering in token space", h=470)
 
@@ -204,8 +224,8 @@ def fig_h2_maps(ex, eps_pair):
     if not have:
         return None
     fig = make_subplots(rows=len(have), cols=3, horizontal_spacing=0.06, vertical_spacing=0.12,
-                        subplot_titles=sum([[f"u - ideal-elastic twin, eps = {e:g}", f"Ariadne morph changed, eps = {e:g}",
-                                             f"PatchVQ shape changed, eps = {e:g}"] for e in have], []))
+                        subplot_titles=sum([[f"field - ideal-elastic twin, {LAB(e)}", f"Ariadne morph changed, {LAB(e)}",
+                                             f"PatchVQ shape changed, {LAB(e)}"] for e in have], []))
     for r, e in enumerate(have, 1):
         d = ex[f"U_{e:.2f}"] - ex[f"V_{e:.2f}"]
         a = float(np.abs(d).max()) or 1.0
@@ -225,7 +245,7 @@ def fig_h3(res):
     P = res["H3"]["probes"]
     feats = ["oracle", "ariadne_pooled", "ariadne_hist", "untrained_pooled", "untrained_hist", "patchvq_pooled",
              "patchvq_hist", "raw_pooled", "raw_linear"]
-    targets = ["T1", "T2", "T3", "T4", "lax_N", "lax_kmax", "lax_ksum"]
+    targets = res.get("targets", ["T1", "T2", "T3", "T4", "lax_N", "lax_kmax", "lax_ksum"])
     Z = np.array([[P[f"{f}:{t}"]["r2_all"] for t in targets] for f in feats])
     fig = go.Figure(go.Heatmap(z=np.clip(Z, -1, 1), x=targets, y=feats, colorscale=SEQ, zmin=0, zmax=1,
                                text=np.round(Z, 3), texttemplate="%{text}", colorbar=dict(title="R^2"),
@@ -238,24 +258,35 @@ def fig_spectra(res):
     eps_list = res["eps"]
     feats = ["oracle", "ariadne_pooled", "patchvq_pooled", "raw_pooled"]
     fig = make_subplots(rows=1, cols=len(feats) + 1, horizontal_spacing=0.05,
-                        subplot_titles=[REP_NAME[f.split("_")[0]] for f in feats] + ["4th direction vs eps"])
+                        subplot_titles=[REP_NAME[f.split("_")[0]] for f in feats]
+                        + [f"direction {CTX['keydir'] + 1} (first non-shared)"])
     for c, f in enumerate(feats, 1):
         for j, e in enumerate(eps_list):
             lam = res["H3"]["spectra"][f"{f}:{e:.2f}"]["lam_test"]
             fig.add_trace(go.Scatter(x=np.arange(1, len(lam) + 1), y=np.maximum(lam, 1e-7), mode="lines+markers",
                                      line=dict(color=EPS_RAMP[j], width=2), marker=dict(size=6),
-                                     name=f"eps {e:g}", showlegend=(c == 1)), row=1, col=c)
+                                     name=LAB(e), showlegend=(c == 1)), row=1, col=c)
         fig.update_yaxes(type="log", range=[-7, 0.3], row=1, col=c)
         fig.update_xaxes(title_text="direction j", row=1, col=c)
     for f in feats:
-        ys = [max(res["H3"]["spectra"][f"{f}:{e:.2f}"]["lam_test"][3], 1e-7) for e in eps_list]
-        fig.add_trace(go.Scatter(x=[max(e, 0.01) for e in eps_list], y=ys, mode="lines+markers",
+        ys = [max(res["H3"]["spectra"][f"{f}:{e:.2f}"]["lam_test"][CTX["keydir"]], 1e-7) for e in eps_list]
+        fig.add_trace(go.Scatter(x=eps_x(eps_list)[0], y=ys, mode="lines+markers",
                                  line=dict(color=REP_COLOR[f.split("_")[0]], width=2), marker=dict(size=8),
                                  name=REP_NAME[f.split("_")[0]]), row=1, col=len(feats) + 1)
-    fig.update_xaxes(type="log", title_text="eps (0 plotted at 0.01)", col=len(feats) + 1)
+    fig.update_xaxes(**eps_x(eps_list)[1], col=len(feats) + 1)
     fig.update_yaxes(type="log", range=[-7, 0.3], col=len(feats) + 1)
     fig.update_yaxes(title_text="held-out lambda (within / total variance)", col=1)
     return layout(fig, "H3b - conservation spectra: how many linear functionals of the features are conserved?", h=460)
+
+
+INTRO = dict(
+    kdv="KdV (eps = 0, integrable) against the KdV-BBM family u_t + 6uu_x + (1-eps)u_xxx - eps u_xxt = 0 (eps &gt; 0, "
+        "not integrable), tokenised as 128 x 128 x-t windows by the official Ariadne checkpoint and by three "
+        "physics-agnostic controls.",
+    kg="sine-Gordon (integrable) against phi^4 (not integrable), phi_tt - phi_xx + V'(phi) = 0. The tokenised "
+       "observable is chi = -cos(phi/2) for sine-Gordon and chi = phi for phi^4, under which both theories' kinks are "
+       "exactly tanh(gamma (x - vt)): only the dynamics differ. 128 x 128 x-t windows, official Ariadne checkpoint and "
+       "three physics-agnostic controls.")
 
 
 CSS = """body{font-family:Inter,Segoe UI,sans-serif;color:#191919;background:#f9f9f9;margin:0}
@@ -268,19 +299,20 @@ th:first-child,td:first-child{text-align:left}.note{color:#666;font-size:13px}""
 def summary_table(res):
     eps_list = res["eps"]
     h1 = res["H1"][f"{eps_list[0]:.2f}"]
-    rows = [("H1: kappa from one patch, best code probe (R^2)",
+    rows = [(f"H1: {CTX['tname']} from one patch, best code probe (R^2)",
              *[f"{max(h1.get(f'{r}_{m}_r2', float('nan')) for m in ('morph', 'amp', 'joint')):.3f}"
                for r in ("ariadne", "untrained", "patchvq")], "-"),
-            ("H1: kappa from one patch vector, kNN (R^2)", *[f"{h1[f'{r}_knn_r2']:.3f}"
+            (f"H1: {CTX['tname']} from one patch vector, kNN (R^2)", *[f"{h1[f'{r}_knn_r2']:.3f}"
                                                            for r in ("ariadne", "untrained", "patchvq", "raw")])]
     e_max = eps_list[-1]
     a = res["H2"]["auc"][f"{e_max:.2f}_post"]
-    rows.append((f"H2: AUC KdV vs eps = {e_max:g} after collisions (field itself: {a['d_phys']:.2f})",
+    rows.append((f"H2: AUC {LAB(eps_list[0])} vs {LAB(e_max)} after collisions (field itself: {a['d_phys']:.2f})",
                  f"{a['ariadne_any']:.2f}", f"{a['untrained_any']:.2f}", f"{a['patchvq_any']:.2f}",
                  f"{a['raw_vec']:.2f}"))
     P = res["H3"]["probes"]
-    rows.append(("H3: KdV fourth charge T4 from pooled features (R^2)",
-                 *[f"{P[f'{r}_pooled:T4']['r2_all']:.3f}" for r in ("ariadne", "untrained", "patchvq", "raw")]))
+    key_t = "T4" if KDV() else "Q3p"
+    rows.append((f"H3: hidden charge {key_t} from pooled features (R^2)",
+                 *[f"{P[f'{r}_pooled:{key_t}']['r2_all']:.3f}" for r in ("ariadne", "untrained", "patchvq", "raw")]))
     body = "".join("<tr>" + "".join(f"<td>{html.escape(str(c))}</td>" for c in r) + "</tr>" for r in rows)
     head = "<tr><th>measure</th>" + "".join(f"<th>{REP_NAME[r]}</th>" for r in ("ariadne", "untrained", "patchvq",
                                                                                "raw")) + "</tr>"
@@ -295,8 +327,12 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     root = Path(a.root)
-    man = json.loads((root / f"manifest_{a.split}.json").read_text())
     res = json.loads((Path(a.results) / "results.json").read_text())
+    CTX.update(system=res.get("system", "kdv"), sysarg=None if res.get("system", "kdv") == "kdv" else res["system"],
+               labels={float(e): lab for e, lab in zip(res["eps"], res.get("eps_labels", []), strict=False)},
+               tname=res.get("target_name", "kappa"), keydir=res.get("key_direction", 3))
+    prefix = "" if KDV() else f"{CTX['system']}_"
+    man = json.loads((root / f"manifest_{prefix}{a.split}.json").read_text())
     ex = dict(np.load(Path(a.results) / "h2_examples.npz"))
     eps_pair = (res["eps"][0], res["eps"][-1])
     figs = [("Token worldlines", fig_worldlines(root, man, a.split, eps_pair),
@@ -317,9 +353,7 @@ def main():
 <title>Ariadne and integrability - probe explorer ({html.escape(a.split)})</title>
 <script>{get_plotlyjs()}</script><style>{CSS}</style></head><body><main>
 <h1>Does Ariadne's token space encode integrable structure?</h1>
-<p>KdV (eps = 0, integrable) against the KdV-BBM family u_t + 6uu_x + (1-eps)u_xxx - eps u_xxt = 0 (eps &gt; 0, not
-integrable), tokenised as 128 x 128 x-t windows by the official Ariadne checkpoint and by three physics-agnostic
-controls. Split: <b>{html.escape(a.split)}</b> ({html.escape(json.dumps(res['counts']))} trajectories per eps).
+<p>{INTRO[CTX["system"]]} Split: <b>{html.escape(a.split)}</b> ({html.escape(json.dumps(res['counts']))} trajectories per eps).
 Light mode only. Tokens and figures derive from CC BY-NC 4.0 weights (non-commercial use).</p>
 <section><h2>Headline numbers</h2>{summary_table(res)}</section>
 {''.join(parts)}
