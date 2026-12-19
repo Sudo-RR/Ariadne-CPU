@@ -61,9 +61,26 @@ def build_field(root, split, family, index, eps, system=None) -> Path:
     return p
 
 
+def fine_path(root, split, family, index, eps, system) -> Path:
+    return Path(root) / f"fine_{physics_key(system)}" / split / name(family, index, eps)
+
+
+def build_fine(root, split, family, index, eps, system) -> Path:
+    """Sidecar of solver-grid diagnostics (systems that provide fine_diagnostics, i.e. kg)."""
+    from ariadne_cpu.integrable import kg_data
+    p = fine_path(root, split, family, index, eps, system)
+    if not p.is_file():
+        _atomic_savez(p, **kg_data.fine_diagnostics(family, eps, split, index))
+    return p
+
+
 def load_field(root, split, family, index, eps, system=None) -> dict:
     with np.load(field_path(root, split, family, index, eps, system), allow_pickle=False) as z:
         out = {k: z[k] for k in z.files}
+    fp = fine_path(root, split, family, index, eps, system)
+    if system and fp.is_file():
+        with np.load(fp) as z:
+            out.update(fine_oracle=z["oracle"], fine_charges=z["charges"])
     out["params"] = json.loads(str(out["params"]))
     out["cf_info"] = json.loads(str(out["cf_info"]))
     out.update(family=family, index=index, eps=eps, split=split)

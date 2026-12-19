@@ -36,7 +36,7 @@ from ariadne_cpu.normalise import from_dict
 REPS_CODES = ("ariadne", "untrained", "patchvq")
 REPS_VEC = ("ariadne", "untrained", "patchvq", "raw")
 N_FOLDS = 5
-BG_LEVEL = 0.01          # background patches: |twin| < BG_LEVEL everywhere in the patch (physical units)
+BG_LEVEL = 0.01          # background patches: within BG_LEVEL of a vacuum everywhere in the patch
 
 
 class Reps:
@@ -81,6 +81,12 @@ class Reps:
         out["patchvq"] = dict(codes=(s, a), vec=self.vq.dequantise(s, a))
         out["raw"] = dict(vec=controls.raw_patches(y))
         return out
+
+
+def background(R, U):
+    """Patches lying within BG_LEVEL of a vacuum value of the system on all 16 points."""
+    P = controls.raw_patches(U)
+    return np.any([(np.abs(P - v) < BG_LEVEL).all(1) for v in R.S.vacua], axis=0)
 
 
 def load_traj(R, split, fam, i, eps):
@@ -189,7 +195,7 @@ def h2(R, split, n, eps_list):
                 row = dict(eps=eps, traj=i, window=k, n_coll=n_coll,
                            d_phys=float(np.linalg.norm(U - V) / np.linalg.norm(V)),
                            max_phys=float(np.abs(U - V).max()))
-                bg = (np.abs(controls.raw_patches(V)) < BG_LEVEL).all(1)
+                bg = background(R, V)
                 row["bg_fraction"] = float(bg.mean())
                 variants = [("", ra)]
                 if n_coll >= 1:
@@ -258,19 +264,19 @@ def h2(R, split, n, eps_list):
 SENS_DELTAS = tuple(10.0 ** np.arange(-6, -0.5, 0.5))
 
 
-def h2_sensitivity(R, split, n_windows=6, deltas=SENS_DELTAS, seed=0):
+def h2_sensitivity(R, split, n_pairs, n_windows=6, deltas=SENS_DELTAS, seed=0):
     """Token flips vs the amplitude delta of a smooth random perturbation added to separated KdV pair windows:
     xi = low-pass Gaussian noise (Fourier modes |k_x|, |k_t| <= 8, max |xi| = 1), U' = U + delta xi."""
     rng = np.random.default_rng(seed)
     out = {r: dict(bg=[], fg=[]) for r in REPS_CODES}
     out["raw_rel"] = []
     used = 0
-    for i in range(64):
+    for i in range(n_pairs):
         f, toks = load_traj(R, split, "pair", i, R.S.integrable_eps)
         if not f["cf_valid"][0]:
             continue
         U = windows_of(f)[0]
-        bg = (np.abs(controls.raw_patches(U)) < BG_LEVEL).all(1)
+        bg = background(R, U)
         base = R.fresh(R.norm.forward(U))
         F = np.fft.fft2(rng.normal(size=U.shape))
         k = np.abs(np.fft.fftfreq(128, 1 / 128))
@@ -368,7 +374,7 @@ def h3(D, eps_list, d_spec, S):
                 Xd = svd.transform(X[s])
             else:
                 Xd = X[s]
-            d = min(d_spec, Xd.shape[1])
+            d = Xd.shape[1] if fname == "oracle" else min(d_spec, Xd.shape[1])   # the oracle is never truncated
             gte = D["group"][s][~tr[s]]
             o = probing.conservation_spectrum(Xd[tr[s]], D["group"][s][tr[s]], Xd[~tr[s]], gte, d=d)
             boot = probing.bootstrap_spectrum(Xd[~tr[s]], gte, o, n_boot=200, seed=0)
@@ -423,7 +429,7 @@ def main():
                normalisation=man["normalisation"], physics_key=man["physics_key"])
     res["H1"] = h1(R, a.split, man["counts"]["single"], eps_list)
     res["H2"], ex = h2(R, a.split, man["counts"]["pair"], eps_list)
-    res["H2"]["sensitivity"] = h2_sensitivity(R, a.split)
+    res["H2"]["sensitivity"] = h2_sensitivity(R, a.split, man["counts"]["pair"])
     D = h3_collect(R, a.split, man["counts"], eps_list)
     res["H3"] = h3(D, eps_list, a.d, S)
     res["seconds"] = time.perf_counter() - t0

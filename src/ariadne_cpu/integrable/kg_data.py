@@ -73,8 +73,9 @@ def initial_state(params, theory, x):
     return phi, phit
 
 
-def solve_fields(family, eps, split, index):
-    """-> dict(chi, phi, phit) each (128, rows) on the window grid, params."""
+def solve_fields(family, eps, split, index, keep_fine=False):
+    """-> dict(chi, phi, phit) each (128, rows) on the window grid, params (and the 256-point solver fields
+    phi_fine / phit_fine (rows, 256) if keep_fine)."""
     from ariadne_cpu.physics.kdv import sample_to_grid
     params = draw(family, split, index)
     th = kg.THEORIES[THEORY_OF[float(eps)]]
@@ -84,7 +85,23 @@ def solve_fields(family, eps, split, index):
     P, Pt = kg.solve(th, *initial_state(params, th, fine.x), L, t, dt=DT_SOLVER)
     phi = sample_to_grid(P, L, N_GRID).T
     phit = sample_to_grid(Pt, L, N_GRID).T
-    return dict(chi=observable(th.name, phi), phi=phi, phit=phit, params=params, t=t)
+    out = dict(chi=observable(th.name, phi), phi=phi, phit=phit, params=params, t=t)
+    if keep_fine:
+        out.update(phi_fine=P, phit_fine=Pt)
+    return out
+
+
+def fine_diagnostics(family, eps, split, index):
+    """Per window: the 12 oracle densities and the charges (E, P, Q3+, Q3-), averaged over the window's rows and
+    evaluated on the 256-point SOLVER grid (the 128-point tokenizer grid under-resolves contracted kinks and
+    radiation for the derivative densities)."""
+    F = solve_fields(family, eps, split, index, keep_fine=True)
+    th = kg.THEORIES[THEORY_OF[float(eps)]]
+    P, Pt = F["phi_fine"], F["phit_fine"]
+    n = P.shape[0] // W
+    D = np.stack([kg.densities(th, P[k * W:(k + 1) * W], Pt[k * W:(k + 1) * W], L).mean(0) for k in range(n)])
+    C = np.stack([kg.charges(th, P[k * W:(k + 1) * W], Pt[k * W:(k + 1) * W], L).mean(0) for k in range(n)])
+    return dict(oracle=D, charges=C)
 
 
 def crossings(row):

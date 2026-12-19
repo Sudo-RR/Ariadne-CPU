@@ -34,6 +34,7 @@ class KdV:
     h3_targets_names = ("T1", "T2", "T3", "T4", "lax_N", "lax_kmax", "lax_ksum")
     sample_eff_targets = ("T3", "T4", "lax_kmax")
     target_name = "kappa"
+    vacua = (0.0,)
 
     @staticmethod
     def label(e):
@@ -111,6 +112,7 @@ class KG:
     h3_targets_names = ("E", "P", "Q3p", "Q3m", "n_kinks")
     sample_eff_targets = ("E", "Q3p", "n_kinks")
     target_name = "v"
+    vacua = (-1.0, 1.0)
 
     @staticmethod
     def label(e):
@@ -165,22 +167,13 @@ class KG:
         return kd.n_collisions_before(f["u"].astype(np.float64), k * W)
 
     @staticmethod
-    def _theory(eps):
-        return kg.THEORIES[kd.THEORY_OF[float(eps)]]
-
-    @classmethod
-    def h3_targets(cls, f, k, eps):
-        sl = slice(k * W, (k + 1) * W)
-        phi, phit = f["phi"][:, sl].astype(np.float64).T, f["phit"][:, sl].astype(np.float64).T
-        C = kg.charges(cls._theory(eps), phi, phit, L).mean(0)
+    def h3_targets(f, k, eps):
         n = len(kd.crossings(f["u"][:, k * W + W // 2].astype(np.float64)))
-        return np.r_[C, n]
+        return np.r_[f["fine_charges"][k], n]
 
-    @classmethod
-    def oracle(cls, f, k, eps):
-        sl = slice(k * W, (k + 1) * W)
-        phi, phit = f["phi"][:, sl].astype(np.float64).T, f["phit"][:, sl].astype(np.float64).T
-        return kg.densities(cls._theory(eps), phi, phit, L).mean(0)
+    @staticmethod
+    def oracle(f, k, eps):
+        return f["fine_oracle"][k]
 
 
 SYSTEMS = {"kdv": KdV, "kg": KG}

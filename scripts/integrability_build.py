@@ -29,6 +29,8 @@ FAMS = ("single", "pair", "mixed")
 def _field_job(args):
     root, system, split, fam, i, eps = args
     probe_store.build_field(root, split, fam, i, eps, system)
+    if system == "kg":
+        probe_store.build_fine(root, split, fam, i, eps, system)
     return fam, i, eps
 
 
@@ -102,7 +104,11 @@ def main():
             timing[f"tokens_{tname}_s"] = time.perf_counter() - t1
     manifest["timing"] = timing
     prefix = "" if a.system == "kdv" else f"{a.system}_"
-    (root / f"manifest_{prefix}{a.split}.json").write_text(json.dumps(manifest, indent=1))
+    mpath = root / f"manifest_{prefix}{a.split}.json"
+    if mpath.is_file():                                   # keep tokenizers recorded by earlier runs (--no-tokens)
+        old = json.loads(mpath.read_text()).get("tokenizers", {})
+        manifest["tokenizers"] = {**old, **manifest["tokenizers"]}
+    mpath.write_text(json.dumps(manifest, indent=1))
     print(json.dumps(timing), flush=True)
 
 
