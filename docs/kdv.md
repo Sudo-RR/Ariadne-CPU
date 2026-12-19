@@ -63,10 +63,42 @@ Rollouts on 20 test trajectories (10 soliton + 10 bump ICs; medians; `benchmarks
 **Status:** a complete, reproducible pipeline with a weak first model. This pilot is a baseline, not a result about
 learnability.
 
+## Evolution model: large model trained on GitHub Actions (CPU)
+
+Model: width 64, depth 8, 603k parameters, trained on a free 4-vCPU GitHub Actions runner (run 50410141417) for a
+300-minute wall-time budget: 480 epochs, cosine learning rate over time (`benchmarks/results/kdv_evolution/
+train_w64_d8.json`). Best validation latent MSE 0.00707 at epoch 318 (pilot 0.0132; persistence 0.146); exact token
+matches morphology 30 %, amplitude 10 %; mean amplitude-level error 7.5. Validation plateaued from about epoch 300
+while training MSE kept falling (0.0013 → 0.0010): the model is now limited by data or by the one-step objective, not
+by training time.
+
+Tokens rebuilt on the Linux runner vs on the Windows laptop (`token_manifest_runner.json` vs
+`token_manifest_laptop.json`): input fields differ by at most 6e-8 (float32 rounding; the fitted normalisation scale
+differs in the 16th digit); 63 of 2,580,480 token IDs differ (2.4e-5), amplitude by one level, i.e. near-ties. The
+model was trained on runner tokens and evaluated on laptop tokens.
+
+Rollouts on the same 20 test trajectories as the pilot (`benchmarks/results/kdv_evolution/w64`; oracle and
+persistence rows are identical to the pilot's):
+
+| horizon (windows / time) | model rel-L1 (pilot) | oracle rel-L1 | persistence rel-L1 | model I1 / I2 / I3 rel. error | model κ error (count match) | model speed error |
+|---|---|---|---|---|---|---|
+| 1 / 6.4 | **9.7 %** (28 %) | 1.2 % | 158 % | 2.0 % / 2.8 % / 4.6 % | 0.008 (100 %) | 0.017 |
+| 2 / 12.8 | 20 % (57 %) | 1.1 % | 146 % | 2.7 % / 3.9 % / 7.1 % | 0.014 (100 %) | 0.064 |
+| 4 / 25.6 | 68 % (130 %) | 1.1 % | 159 % | 6.2 % / 7.0 % / 12 % | 0.022 (100 %) | 0.15 |
+| 7 / 44.8 | 123 % (152 %) | 1.2 % | 159 % | 7.0 % / 13 % / 20 % | 0.048 (90 %) | 0.32 |
+
+![example rollout, w64](../benchmarks/results/kdv_evolution/w64/example_soliton.png)
+
+**Reading.** Capacity and training time roughly tripled one-step accuracy and kept the Lax spectrum (soliton count
+and κ) correct for 4 windows instead of 1; charges drift 3–6× less. Compounding error remains the dominant failure:
+field error still grows about 2× per step and reaches 123 % by window 7, so the one-step objective, not capacity, is
+now the limiting factor. The one-step error is still ~8× the tokenizer floor. In the example above the solitons stay intact and
+correctly shaped through all 7 windows; the late-horizon field error is mostly a phase lag (the fast soliton runs
+slightly slow, so its position drifts) and pointwise rel-L1 penalises a shifted soliton twice.
+
 ## Next steps (in order of expected value)
 
-1. More capacity and training: the pilot model was still improving at epoch 80; the 600k-parameter model was stopped
-   for cost (≈ 3 h on this CPU).
+1. ~~More capacity and training~~ done (above); validation has plateaued.
 2. Multi-step (rollout) training: train on k-step unrolls so the model sees its own errors (standard remedy for
    compounding error).
 3. Continuous-latent rollouts (no snapping between steps), snapping only for decoding: tests whether re-quantisation
