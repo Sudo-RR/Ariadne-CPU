@@ -1,0 +1,105 @@
+#!/usr/bin/env python
+"""Build the integrability-probe dataset: paired KdV / KdV-BBM trajectories, counterfactual twins, tokens.
+
+    python scripts/integrability_build.py --split pilot --n 8,8,10
+    python scripts/integrability_build.py --split codebook --n 10,10,20 --no-tokens      # fields for the PatchVQ fit
+    python scripts/integrability_build.py --split eval  --n 40,40,60
+
+Stage 1 solves every (family, index, eps) in a process pool (physics only); stage 2 encodes every window and every
+valid counterfactual window with each tokenizer (official Ariadne, untrained Ariadne); for --split codebook, stage 3
+fits the PatchVQ control on all codebook fields. Everything is cached (ariadne_cpu.integrable.probe_store).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+from ariadne_cpu.integrable import controls, probe_data, probe_store
+from ariadne_cpu.integrable.token_data import calibration_normalisation
+
+FAMS = ("single", "pair", "mixed")
+
+
+def _field_job(args):
+    root, split, fam, i, eps = args
+    probe_store.build_field(root, split, fam, i, eps)
+    return fam, i, eps
+
+
+def jobs(split, counts, eps_list):
+    return [(split, f, i, e) for f, n in zip(FAMS, counts, strict=True) for i in range(n) for e in eps_list]
+
+
+def tokenizers(names, checkpoint, threads):
+    from ariadne_cpu.runtime import Tokenizer
+    for n in names:
+        if n == "official":
+            yield n, Tokenizer.from_checkpoint(checkpoint, threads=threads)
+        elif n == "untrained":
+            yield n, controls.untrained_tokenizer(checkpoint, seed=0, threads=threads)
+        else:
+            raise ValueError(n)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--split", required=True)
+    ap.add_argument("--n", required=True, help="trajectories per family: single,pair,mixed")
+    ap.add_argument("--eps", default=",".join(str(e) for e in probe_data.EPS))
+    ap.add_argument("--tokenizers", default="official,untrained")
+    ap.add_argument("--no-tokens", action="store_true")
+    ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
+    ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
+                                                           "upstream/ariadne/weights/ariadne_final.pt"))
+    ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--procs", type=int, default=10)
+    a = ap.parse_args()
+    counts = [int(c) for c in a.n.split(",")]
+    eps_list = [float(e) for e in a.eps.split(",")]
+    root = Path(a.root)
+    todo = jobs(a.split, counts, eps_list)
+
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(a.procs) as ex:
+        for k, _ in enumerate(ex.map(_field_job, [(str(root),) + j for j in todo], chunksize=2), 1):
+            if k % 50 == 0 or k == len(todo):
+                print(f"[fields] {k}/{len(todo)}  {time.perf_counter() - t0:.0f} s", flush=True)
+    timing = dict(fields_s=time.perf_counter() - t0)
+
+    norm = calibration_normalisation()
+    manifest = dict(split=a.split, counts=dict(zip(FAMS, counts, strict=True)), eps=eps_list,
+                    physics_key=probe_store.physics_key(), normalisation=norm.to_dict(), tokenizers={})
+    if a.split == "codebook":
+        fields = []
+        for _, fam, i, e in todo:
+            u = probe_store.load_field(root, a.split, fam, i, e)["u"]
+            fields += [norm.forward(w) for w in np.split(u, u.shape[1] // probe_data.W, axis=1)]
+        t1 = time.perf_counter()
+        vq = controls.PatchVQ.fit(fields)
+        vq.save(root / f"patchvq_{probe_store.physics_key()}.npz")
+        timing["patchvq_fit_s"] = time.perf_counter() - t1
+        print(f"[patchvq] fitted on {len(fields)} windows in {timing['patchvq_fit_s']:.0f} s", flush=True)
+
+    if not a.no_tokens:
+        for tname, codec in tokenizers(a.tokenizers.split(","), a.checkpoint, a.threads):
+            tokdir = probe_store.token_dir(root, codec.checkpoint_sha256, norm)
+            t1 = time.perf_counter()
+            for k, (_, fam, i, e) in enumerate(todo, 1):
+                probe_store.build_tokens(root, tokdir, codec, norm, a.split, fam, i, e)
+                if k % 25 == 0 or k == len(todo):
+                    print(f"[tokens:{tname}] {k}/{len(todo)}  {time.perf_counter() - t1:.0f} s", flush=True)
+            manifest["tokenizers"][tname] = dict(dir=str(tokdir), checkpoint_sha256=codec.checkpoint_sha256)
+            timing[f"tokens_{tname}_s"] = time.perf_counter() - t1
+    manifest["timing"] = timing
+    (root / f"manifest_{a.split}.json").write_text(json.dumps(manifest, indent=1))
+    print(json.dumps(timing), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -16,7 +16,9 @@ dependencies = ["torch>=2.4", "numpy>=1.26", "scipy>=1.11", "einops>=0.7"]
 [project.optional-dependencies]
 # dev: tests that compare against the unmodified upstream submodule need its import-time deps (h5py, omegaconf)
 dev = ["pytest>=8", "h5py", "omegaconf", "psutil", "py-cpuinfo", "hypothesis>=6", "ruff>=0.6", "build", "matplotlib",
-       "zfpy", "pysz", "zstandard", "PyWavelets"]
+       "zfpy", "pysz", "zstandard", "PyWavelets", "scikit-learn", "plotly>=5.20"]
+# integrability probes: k-means control tokenizer, ridge / kNN probes; HTML explorer
+analysis = ["scikit-learn", "plotly>=5.20", "matplotlib"]
 # conventional compressors of the (closed) compression comparison
 compression = ["zfpy", "pysz", "zstandard", "PyWavelets"]
 demo = ["plotly>=5.20"]
