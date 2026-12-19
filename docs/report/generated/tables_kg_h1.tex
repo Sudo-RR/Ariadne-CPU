@@ -1,0 +1,10 @@
+\begin{table}[h]\centering\small
+\caption{H1: held-out $R^2$ of $v$ predicted from ONE core patch (5602 core patches at sine-Gordon); code lookup (morphology / amplitude) and $k$NN on the vector.}\label{tab:h1-kg}
+\begin{tabular}{lcccccc}\toprule
+ & \multicolumn{3}{c}{sine-Gordon} & \multicolumn{3}{c}{$\phi^4$}\\
+representation & morph. & amp. & $k$NN & morph. & amp. & $k$NN\\\midrule
+Ariadne & 0.184 & -0.034 & 0.100 & 0.184 & -0.034 & 0.100 \\
+Ariadne (untrained) & -0.006 & -0.004 & -1.782 & -0.006 & -0.004 & -1.782 \\
+PatchVQ & 0.846 & -0.065 & 0.962 & 0.846 & -0.065 & 0.962 \\
+raw patches & -- & -- & 0.986 & -- & -- & 0.986 \\
+\bottomrule\end{tabular}\end{table}

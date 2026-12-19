@@ -1,12 +1,15 @@
 We test whether the token space of Ariadne, a published neural tokenizer for scientific fields, naturally encodes
-the integrable structure of classical field theories. Fields of KdV and of a non-integrable KdV--BBM family $E_\eps$
-(sharing initial data, solitary-wave shapes and the three Noether/Casimir invariants) are tokenised as $x$--$t$
-windows and compared with three physics-agnostic controls. Three probes ask whether solitons are identifiable
-\emph{words}, whether elastic scattering is visible in token space, and whether conserved charges and spectral data
-are additive in the tokens; a generalised-eigenvalue \emph{conservation spectrum} counts conserved functionals blind,
-validated by an oracle that recovers exactly KdV's hidden fourth charge and its breaking with $\eps$. For KdV the
-answer is negative: Ariadne organises soliton shapes into a graded vocabulary, and detects collision radiation down to
-$10^{-4}$ relative amplitude, but through a generic hypersensitivity of its vacuum codes (matched by a
-same-spectrum random-phase surrogate), and its quantisation noise hides even the Noether charges that raw patches and
-a $k$-means codebook resolve. A second study, sine-Gordon versus $\phi^4$ with a shared observable under which both
-kinks are identical, is reported in Section~\ref{sec:kg}.
+the integrable structure of classical field theories. Two controlled studies pair an integrable theory with a
+non-integrable one sharing initial data and coherent structures: KdV versus a KdV--BBM family $E_\eps$ (same
+solitary-wave shapes and the same three Noether/Casimir invariants), and sine-Gordon versus $\phi^4$ (tokenised
+through an observable under which both theories' kinks are the identical $\tanh$). Fields are tokenised as $x$--$t$
+windows and compared with three physics-agnostic controls (raw patches, a $23$-bit $k$-means codebook, Ariadne's
+untrained architecture). Probes ask whether solitons are identifiable \emph{words}, whether elastic scattering is
+visible in token space, and whether conserved charges and spectral data are additive in the tokens; a
+generalised-eigenvalue \emph{conservation spectrum} counts conserved functionals blind and is validated by an oracle
+that recovers exactly KdV's hidden fourth charge (and its breaking with $\eps$) and sine-Gordon's spin-$3$ charges.
+The answer is negative for Ariadne in both studies. Its tokens organise KdV soliton shapes into a graded vocabulary
+but barely encode kink velocity; they detect collision radiation down to $10^{-4}$ through a generic hypersensitivity
+of vacuum codes that a same-spectrum random-phase surrogate reproduces; and their quantisation noise hides conserved
+quantities that raw patches and the $k$-means codebook resolve, to the point that for sine-Gordon versus $\phi^4$ the
+controls identify the integrable theory blind (disjoint intervals of the conservation spectrum) while Ariadne does not.

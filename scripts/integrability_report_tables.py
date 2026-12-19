@@ -84,7 +84,7 @@ def tex_sens(res, tag):
     rows = [f"{NAME[r]} & {half(s[r]['bg'])} & {half(s[r]['fg'])} \\\\" for r in ("ariadne", "untrained", "patchvq")]
     return ("\\begin{table}[h]\\centering\\small\n\\caption{Sensitivity: smallest perturbation amplitude $\\delta$ "
             f"(physical units, smooth random field) that changes at least half of the tokens, over {s['n_windows']} "
-            "separated windows of the integrable system; background = patches with $|u|<10^{-2}$.}"
+            "separated windows of the integrable system; background = patches within $10^{-2}$ of a vacuum value on all 16 points.}"
             f"\\label{{tab:sens-{tag}}}\n\\begin{{tabular}}{{lcc}}\\toprule\n"
             "representation & background & foreground\\\\\\midrule\n" + "\n".join(rows) +
             "\n\\bottomrule\\end{tabular}\\end{table}\n")

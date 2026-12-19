@@ -244,7 +244,8 @@ $\lambda(v)=0$ iff $Q$ is constant along every trajectory in the sample (a conse
 it varies within trajectories as much as across them. By Courant--Fischer the generalised eigenvalues
 $\lambda_1\le\dots\le\lambda_d$ of $S_wv = \lambda S_tv$ are the successive minima, so the number of near-zero
 $\lambda_j$ counts the independent conserved linear functionals of the features. We fit the eigenvectors on training
-trajectories (after PCA to $d$ whitened components) and report $\lambda_j$ of those fixed directions on held-out
+trajectories (after PCA to $d$ whitened components; $d=10$ for representation features, whose code histograms are
+first reduced to $30$ components by truncated SVD; the oracle is never truncated) and report $\lambda_j$ of those fixed directions on held-out
 trajectories, with $95\%$ bootstrap intervals over trajectories.
 
 \begin{proposition}[oracle prediction]\label{prop:oracle}
@@ -365,6 +366,8 @@ python scripts/integrability_figures.py --split eval --results benchmarks/result
     --out docs/report/figures
 python scripts/integrability_explorer.py --split eval --results benchmarks/results/integrability/eval \
     --out benchmarks/results/integrability/eval/explorer.html
+# sine-Gordon vs phi^4: the same scripts with --system kg (codebook / pilot / eval splits,
+#   results in benchmarks/results/integrability/kg_eval, figures in docs/report/figures/kg)
 tectonic docs/report/integrability_report.tex
 \end{verbatim}}
 Code: \texttt{src/ariadne\_cpu/physics/kdv\_bbm.py} (equations), \texttt{src/ariadne\_cpu/integrable/}

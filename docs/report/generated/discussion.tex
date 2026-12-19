@@ -15,6 +15,20 @@ breaking of $T_4$ for $\eps\le0.2$ ($\lambda_4^{\rm oracle}\le1.6\times10^{-3}$,
 $\eps=0.05$). Discrete tokens are therefore the wrong lens for weak integrability breaking; Ariadne's continuous
 pre-quantisation latents are the natural next probe.
 
+\paragraph{Blind identification works, but not through Ariadne.} For sine-Gordon versus $\phi^4$ the conservation
+spectrum of pooled quadratic raw-patch features (and of PatchVQ) finds more near-conserved functionals in the
+integrable theory, with disjoint bootstrap intervals, without being given equations, charges or labels. This is a
+positive result for the protocol (identify integrability by counting conserved functionals beyond the Noether
+baseline), and a negative one for Ariadne as the representation in which to run it: its tokens lose what the raw
+patches keep. For KdV versus KdV--BBM no representation resolves the hidden charge, because its breaking
+($\lambda_4^{\rm oracle}\le7\times10^{-3}$ for $\eps\le0.5$) is below every representation's noise floor.
+
+\paragraph{Why Ariadne loses information here.} Three measured properties combine: (i) vacuum hypersensitivity
+(codes of near-constant patches flip at $10^{-4}$), which adds noise exactly where conserved densities are small;
+(ii) blindness to worldline tilt (H1 for kinks), i.e. to the time derivatives that enter $E$, $P$ and $Q_3^\pm$;
+(iii) quantisation to $\sim1\%$. All are consistent with a tokenizer trained to reconstruct $2$D spatial snapshots
+being applied to $x$--$t$ windows.
+
 \paragraph{Limitations.} One checkpoint, used out of distribution ($x$--$t$ windows of $1{+}1$-dimensional theories;
 it was trained on $2$D spatial flows); one window size and normalisation; probes of bounded capacity by design; the
 non-integrability of $E_\eps$ is established numerically (no fourth charge, inelastic collisions), consistent with

@@ -1,1 +1,63 @@
-\emph{Pending: the sine-Gordon versus $\phi^4$ evaluation is running.}
+Evaluation split: $40$ \emph{single}, $40$ \emph{pair} and $60$ \emph{mixed} trajectories per theory (fresh
+seeds; parameters as for KdV and the pilot). Tables are generated from
+\texttt{benchmarks/results/integrability/kg\_eval/results.json}.
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{\figdir/kg/worldlines.pdf}
+\caption{A kink--antikink collision with the same initial data in sine-Gordon (left) and $\phi^4$ (right); top:
+$\chi$, bottom: Ariadne morphology codes. Before the collision the two token maps are identical (isolated kinks are
+the same $\tanh$ in $\chi$). Sine-Gordon kinks pass through; the $\phi^4$ pair bounces, slower, and its radiation
+reaches the far vacuum at $t\approx40$, scrambling its codes.}\label{fig:kg-worldlines}\end{figure}
+
+\paragraph{H1: Ariadne's tokens hardly encode kink velocity.}
+\input{generated/tables_kg_h1.tex}
+The results are identical for the two theories, as they must be: an isolated kink is the same $\tanh$ profile in
+$\chi$ and is tokenised identically. Unlike KdV's $\kappa$, the velocity of a kink is visible in an $x$--$t$ window
+only through the \emph{slope} of its worldline and a Lorentz contraction of its width. PatchVQ's shape code recovers
+$v$ ($R^2 = 0.846$) and raw patches by $k$NN do so almost perfectly ($0.986$), but Ariadne does not (code $0.18$,
+latent $k$NN $0.10$): its core vocabulary is nearly the same for all velocities (two kinks with $|\Delta v|>0.8$
+still share $27\%$ of their codes, against $0$ for PatchVQ). Ariadne, trained on spatial snapshots, codes the profile
+across the kink and largely discards its tilt in the $x$--$t$ plane, so here it is a \emph{worse} soliton vocabulary
+than $k$-means.
+
+\paragraph{H2: elastic versus inelastic scattering.}
+\input{generated/tables_kg_h2.tex}
+Sine-Gordon collisions are exactly elastic: after the collision the twin residual is $1.5\times10^{-5}$ and only
+$0.2\%$ of Ariadne's tokens differ from the twin, the same as before the collision. For $\phi^4$ the residual is
+$3.8\times10^{-2}$ and $99\%$ of tokens change. The contrast is perfect (AUC $=1$), but so is the physical one, by a
+factor $\sim2600$ in $d_{\rm phys}$. The surrogate test is now informative in the other direction: for sine-Gordon
+the real residual flips $100\times$ fewer tokens than its phase-randomised surrogate (ratio $0.008$; PatchVQ $0.04$),
+because it is concentrated on the kink cores, whose tokens are robust, while the surrogate spreads the same energy
+into the hypersensitive vacuum. For $\phi^4$ the ratio is $1.0$. Again, the tokens register where and how strongly
+the field deviates, not why.
+
+\input{generated/tables_kg_sens.tex}
+
+\paragraph{H3: the integrable theory's extra conservation laws are found blind by raw patches and PatchVQ,
+but not by Ariadne.}
+\input{generated/tables_kg_h3b.tex}
+The oracle reproduces the prediction exactly: four conserved directions for sine-Gordon (held-out
+$\lambda\le9\times10^{-8}$: $E$, $P$, $Q_3^\pm$) and two for $\phi^4$ ($E$, $P$), whose third eigenvalue is
+$0.18$ (bootstrap interval $[0.09, 0.38]$). Remarkably, the blind conservation spectrum on \emph{physics-agnostic}
+features also separates the theories: pooled quadratic raw-patch features have three near-conserved directions for
+sine-Gordon ($\lambda_{1..3} = 2.3\times10^{-3}, 8.5\times10^{-3}, 1.4\times10^{-2}$, $\lambda_3$ interval
+$[0.009, 0.024]$) but one for $\phi^4$ ($\lambda_3=0.12$, $[0.08, 0.19]$), disjoint intervals; PatchVQ separates as
+well ($\lambda_3$ $0.061$ $[0.04,0.09]$ vs $0.24$ $[0.15,0.35]$). Ariadne's pooled latents and code histograms do
+not ($\lambda_3$ $0.37$ $[0.31,0.46]$ vs $0.39$ $[0.33,0.48]$): with the same probe, the extra conservation that a
+$4\times4$ patch of raw numbers exposes is lost in Ariadne's tokens. The supervised probes
+(Table~\ref{tab:h3a-kg}) agree: $Q_3^\pm$ are predicted best from raw pooled features ($R^2 = 0.91, 0.92$), then
+Ariadne ($0.77, 0.75$); no representation predicts $E$ and $P$ well with additive quadratic features (the energy
+density involves $\phi_t$, available only through differences across a patch's time samples).
+\input{generated/tables_kg_h3a.tex}
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{\figdir/kg/h3_spectra.pdf}
+\caption{Conservation spectra, sine-Gordon versus $\phi^4$; right: the third eigenvalue (first not shared) with
+$95\%$ bootstrap bands.}\label{fig:kg-h3}\end{figure}
+
+\begin{figure}[h]\centering\includegraphics[width=\linewidth]{\figdir/kg/h2.pdf}
+\caption{H2 for sine-Gordon versus $\phi^4$.}\label{fig:kg-h2}\end{figure}
+
+\paragraph{Verdict.} The second study strengthens the first: integrability \emph{is} identifiable blind from
+tokenised fields, by counting near-conserved additive functionals, but in the case where it worked the
+physics-agnostic representations (raw patches, a $k$-means codebook) carried the signal and Ariadne's tokens did
+not. Nothing in either study indicates integrable structure encoded by Ariadne beyond, or even as well as, what is in
+the field.

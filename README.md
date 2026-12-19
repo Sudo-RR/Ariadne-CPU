@@ -8,8 +8,12 @@ Independent project, not affiliated with or endorsed by the Ariadne authors.
 
 Goals (revised specification): (1) run every upstream Ariadne workflow on CPU without CUDA — inference, training,
 fine-tuning, dataset processing, evaluation, checkpoints — see [`docs/cpu_compatibility.md`](docs/cpu_compatibility.md);
-(2) use Ariadne to simulate integrable classical field theories, starting with KdV: first working pipeline and
-pilot results in [`docs/kdv.md`](docs/kdv.md) (in progress).
+(2) find out whether Ariadne's tokenisation of classical field theories naturally encodes **integrable
+structure** — solitons as words, elastic scattering, conserved charges and spectral data — against physics-agnostic
+control tokenizers and non-integrable control theories (KdV vs KdV–BBM; sine-Gordon vs φ⁴). Summary, interactive
+explorer and the mathematical report: [`docs/integrability.md`](docs/integrability.md),
+[`docs/report/integrability_report.pdf`](docs/report/integrability_report.pdf). (An earlier learned-evolution
+model for KdV is parked: [`docs/kdv.md`](docs/kdv.md).)
 
 It encodes a 128×128 scalar field into 1,024 Ariadne tokens, stores them as a true 23-bit-per-patch `.acpu` file
 (2,944 B of payload, 22.26× smaller than float32), and decodes that file in a separate process from the tokens,

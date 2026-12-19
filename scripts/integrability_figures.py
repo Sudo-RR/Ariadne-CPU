@@ -84,7 +84,7 @@ def fig_worldlines(root, man, split, eps_pair, out, res):
         ax[1, c].set_xlabel("$t$")
     ax[0, 0].set_ylabel("$x$")
     ax[1, 0].set_ylabel("$x$")
-    fig.colorbar(im, ax=ax[0, :], shrink=0.8, label="$u$")
+    fig.colorbar(im, ax=ax[0, :], shrink=0.8, label="$u$" if res.get("system", "kdv") == "kdv" else "$\\chi$")
     save(fig, out, "worldlines")
 
 
