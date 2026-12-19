@@ -256,6 +256,49 @@ def h2(R, split, n, eps_list):
     return dict(rows=rows, summary=summ, auc=aucs, spearman_post=rho, surrogate=surr), examples
 
 
+SENS_DELTAS = tuple(10.0 ** np.arange(-6, -0.5, 0.5))
+
+
+def h2_sensitivity(R, split, n_windows=6, deltas=SENS_DELTAS, seed=0):
+    """Token flips vs the amplitude delta of a smooth random perturbation added to separated KdV pair windows:
+    xi = low-pass Gaussian noise (Fourier modes |k_x|, |k_t| <= 8, max |xi| = 1), U' = U + delta xi."""
+    rng = np.random.default_rng(seed)
+    out = {r: dict(bg=[], fg=[]) for r in REPS_CODES}
+    out["raw_rel"] = []
+    used = 0
+    for i in range(64):
+        f, toks = load_traj(R, split, "pair", i, 0.0)
+        if not f["cf_valid"][0]:
+            continue
+        U = windows_of(f)[0]
+        bg = (np.abs(controls.raw_patches(U)) < BG_LEVEL).all(1)
+        base = R.fresh(R.norm.forward(U))
+        F = np.fft.fft2(rng.normal(size=U.shape))
+        k = np.abs(np.fft.fftfreq(128, 1 / 128))
+        F[(k[:, None] > 8) | (k[None, :] > 8)] = 0
+        xi = np.fft.ifft2(F).real
+        xi /= np.abs(xi).max()
+        rows = {r: ([], []) for r in REPS_CODES}
+        for d in deltas:
+            p = R.fresh(R.norm.forward(U + d * xi))
+            for r in REPS_CODES:
+                ch = (p[r]["codes"][0] != base[r]["codes"][0]) | (p[r]["codes"][1] != base[r]["codes"][1])
+                rows[r][0].append(float(ch[bg].mean()) if bg.any() else float("nan"))
+                rows[r][1].append(float(ch[~bg].mean()))
+        for r in REPS_CODES:
+            out[r]["bg"].append(rows[r][0])
+            out[r]["fg"].append(rows[r][1])
+        used += 1
+        if used == n_windows:
+            break
+    res = dict(deltas=list(deltas), n_windows=used)
+    for r in REPS_CODES:
+        res[r] = dict(bg=np.nanmean(out[r]["bg"], 0).tolist(), fg=np.nanmean(out[r]["fg"], 0).tolist())
+    print("[H2s] Ariadne bg flips: " + " ".join(f"{d:.0e}:{v:.2f}" for d, v in zip(deltas, res["ariadne"]["bg"],
+                                                                                    strict=True)), flush=True)
+    return res
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # H3
 # ──────────────────────────────────────────────────────────────────────────────
@@ -387,6 +430,7 @@ def main():
                physics_key=man["physics_key"])
     res["H1"] = h1(R, a.split, man["counts"]["single"], eps_list)
     res["H2"], ex = h2(R, a.split, man["counts"]["pair"], eps_list)
+    res["H2"]["sensitivity"] = h2_sensitivity(R, a.split)
     D = h3_collect(R, a.split, man["counts"], eps_list)
     res["H3"] = h3(D, eps_list, a.d)
     res["seconds"] = time.perf_counter() - t0
