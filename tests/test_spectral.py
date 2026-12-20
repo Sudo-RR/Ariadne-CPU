@@ -82,3 +82,25 @@ def test_free_space():
     np.testing.assert_allclose(D, 2 * np.cos(np.sqrt(lam) * L), atol=1e-8)
     q = sp.quasi_momentum(D, L)
     assert np.abs(q.real).max() < 1e-6
+
+
+def test_spectral_codebook_roundtrip():
+    """Option B mechanics: codes of training patches decode to residuals whose composition tracks the truth."""
+    from ariadne_cpu.integrable import controls
+    from ariadne_cpu.integrable import spectral_codebook as SC
+    x = kdv.PeriodicGrid(L, 128).x
+    ws = []
+    for j in range(4):
+        t = (np.arange(128) + 0.5) * 0.05
+        ws.append(np.stack([kb.solitary(x, 0.6 + 0.15 * j, 0.0, -8 + 4 * j, L, tt) for tt in t], 1))
+    R = np.concatenate([SC.window_residuals(w).reshape(-1, 4, len(S.LAM), 2, 2) for w in ws])
+    P = np.concatenate([controls.raw_patches(w)[(np.arange(32)[None] * 32 + S.BLOCKS[:, None]).reshape(-1)]
+                        for w in ws])
+    cb = SC.SpectralCodebook.fit(R, P, n1=256, n2=64)
+    a1, a2 = cb.encode_window(ws[1])
+    q = cb.curve(a1, a2)
+    truth = S.row_curves(ws[1].T[S.ROWS])["q"]
+    assert np.median(np.abs(q - truth)) < 0.02
+    rows = SC.probed_field_rows(cb, a1, a2)
+    assert rows.shape == (32, 128)
+    assert np.abs(rows - ws[1].T[S.ROWS]).max() < 0.5

@@ -167,6 +167,25 @@ CC BY-NC 4.0 weights and are distributed, if at all, only as workflow artifacts 
 - A new section of the mathematical report, with the outcome of every row of Sections 5 and 6, passes and failures
   alike.
 
+## Pilot (development only, not confirmatory)
+
+Pilot split, 130 trajectories × 5 ε (`benchmarks/results/spectral/pilot/results.json`). Reported so that later
+readers can see what was known before the final run. The thresholds were not changed.
+
+- **SC0** passes (tests). The 128-point sampled truth reproduces the curve to ~10⁻⁸, so nothing is unresolvable at
+  128². The SC1b resolvability floor is 2.7 × 10⁻⁶.
+- **L1** (decoded fields), all ε: Ariadne count correct 98.6 %, κ error 0.12 %, gap error 3.7 % (17 % for KdV's
+  small radiation gaps) → SC1a and SC1b pass. PatchVQ is indistinguishable (99.0 %, 0.11 %, 4.5 %); untrained
+  Ariadne fails everything. **The SC1b prediction (fail) was wrong on the pilot.**
+- **L2** (patch-local composition), RMS error of q: raw 1.28 × 10⁻³ (bound) / 1.37 × 10⁻⁴ (continuum); PatchVQ
+  1.98 × 10⁻³ / 3.17 × 10⁻⁴; Ariadne 7.0 × 10⁻³ / 5.1 × 10⁻⁴ (5.5× / 3.7× the raw ceiling); untrained 3.9 × 10⁻² /
+  6.4 × 10⁻³. → SC2 **fails** for Ariadne in both regions (predicted: pass in the bound region).
+- **L3.** The truth separates KdV from every ε with AUC = 1 (static and dynamic). Ariadne: static AUC 0.84 / 0.86 /
+  0.92 and dynamic (L1) 0.79 / 0.83 / 0.88 at ε = 0.2 / 0.5 / 0.9. PatchVQ is the same or slightly better. Only
+  Ariadne's static witness at ε = 0.9 clears the bar.
+- **Option B** (spectral codebook, 23 bits): L2-type error 2.8 × 10⁻³ / 1.7 × 10⁻⁴ (bound fails 2× raw narrowly,
+  continuum passes); its decoded field fails SC1a (82 % counts); its dynamic witness (L1) passes at ε = 0.2 and 0.5.
+
 ## Deviations
 
 Logged in order, each before the evaluation it affects.
@@ -187,8 +206,12 @@ Logged in order, each before the evaluation it affects.
    10 × the median over KdV pair and mixed trajectories of the truth's maximal row-to-row gap drift.
 3. **Pilot-fixed values.** $\delta_b = 0.01$, $G = 8$, $\Lambda_b$ = 32 points in $[-1.6, -0.02]$, $\Lambda_c$ =
    32 points in $[0.01, 4]$, 32 probed rows per window (4 rows of each of 8 time blocks), $g_\theta$ = MLP with
-   3 hidden layers of width 512, 30 epochs. These may still change on the pilot; the final values are recorded
-   here before the `spectral` split is evaluated.
+   3 hidden layers of width 512, 30 epochs. **Frozen unchanged after the pilot** (2026-12-20), before the
+   `spectral` split was tokenised.
+5. **Option B scoring.** The spectral codebook stores transfer data only on $\Lambda$, so band edges cannot be found
+   from its composed monodromy. Its SC1 numbers use its *decoded field* (the mean member patch per code), and its
+   SC2 number uses the exact composition of its code centroids. Its SC2 threshold is the same as Ariadne's (2 × the
+   raw-patch L2 error); the untrained-Ariadne comparison does not apply to it.
 4. **Codebook tokens.** The `codebook` split had only been used to fit PatchVQ and had no Ariadne tokens; it was
    tokenised (official and untrained Ariadne) for L2 training, without refitting PatchVQ (its file hash is
    unchanged).

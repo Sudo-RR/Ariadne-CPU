@@ -82,7 +82,8 @@ def fine_rows(family, eps, split, index, rows_abs, dt=None):
     n_rows = pd.FAMILIES[family] * pd.W
     fine = kdv.PeriodicGrid(pd.L, pd.N_FINE)
     t = (np.arange(n_rows) + 0.5) * pd.DT_ROW
-    uf = kb.solve(pd.initial_condition(params, eps, fine.x), pd.L, t, eps, dt=pd.DT_SOLVER if dt is None else dt)
+    dt = pd.solver_dt(split) if dt is None else dt
+    uf = kb.solve(pd.initial_condition(params, eps, fine.x), pd.L, t, eps, dt=dt)
     return uf[np.asarray(rows_abs)], uf
 
 

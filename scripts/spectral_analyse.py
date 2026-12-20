@@ -25,7 +25,7 @@ from ariadne_cpu.integrable import spectral_probe as S
 
 ROOT = Path(".cache/ariadne_cpu/integrability")
 CHECKPOINT = "upstream/ariadne/weights/ariadne_final.pt"
-L1_REPS = ("sampled", "ariadne", "untrained", "patchvq")
+L1_REPS = ("sampled", "ariadne", "untrained", "patchvq", "specvq")
 L2_REPS = ("raw", "ariadne", "untrained", "patchvq")
 NB = len(S.LAM_B)
 N_BOOT = 1000
@@ -241,7 +241,7 @@ def l2_run(man_tr, man_ev, split_tr, split_ev, C, width, epochs, log):
 
 def l2_metrics(C, q_hat, eps_list):
     out = {}
-    for rep in L2_REPS:
+    for rep in L2_REPS + ("specvq",):
         r = {}
         for e in list(eps_list) + ["all"]:
             qb, qc = [], []
@@ -254,6 +254,49 @@ def l2_metrics(C, q_hat, eps_list):
             r[str(e)] = dict(e_q_bound=boot_ci(qb), e_q_cont=boot_ci(qc))
         out[rep] = r
     return out
+
+
+# ── option B: spectral codebook ─────────────────────────────────────────────
+
+def _b_one(args):
+    import os
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    from ariadne_cpu.integrable import spectral_codebook as SC
+    from ariadne_cpu.normalise import from_dict
+    cb_path, man, split, key = args
+    cb = SC.SpectralCodebook.load(cb_path)
+    norm = from_dict(man["normalisation"])
+    fam, i, e = key
+    f = probe_store.load_field(ROOT, split, fam, i, e)
+    nw = f["u"].shape[1] // S.W
+    qs, rows = [], []
+    for k in range(nw):
+        a1, a2 = cb.encode_window(f["u"][:, k * S.W:(k + 1) * S.W].astype(np.float64))
+        qs.append(cb.curve(a1, a2))
+        rows.append(norm.inverse(SC.probed_field_rows(cb, a1, a2)))
+    c = S.row_curves(np.concatenate(rows))
+    return key, np.stack(qs), {k: v.reshape((nw, len(S.ROWS)) + v.shape[1:]) for k, v in c.items()}
+
+
+def option_b(man_tr, man_ev, split_tr, split_ev, C, procs, log):
+    from multiprocessing import Pool
+
+    from ariadne_cpu.integrable import spectral_codebook as SC
+    cb_path = spec_root(man_tr) / "spectral_codebook.npz"
+    if not cb_path.is_file():
+        D = np.load(spec_root(man_tr) / "l2" / f"{split_tr}.npz")
+        t0 = time.perf_counter()
+        cb = SC.SpectralCodebook.fit(D["R"].astype(np.float64), D["raw"].astype(np.float64))
+        cb.save(cb_path)
+        log(f"[B] codebook fitted on {len(D['R'])} patches in {time.perf_counter() - t0:.0f}s")
+    q_b = {}
+    with Pool(procs) as pool:
+        for key, q, c in pool.imap_unordered(_b_one, [(str(cb_path), man_ev, split_ev, k) for k in C]):
+            q_b[key] = q
+            for name, v in c.items():
+                C[key][f"specvq_{name}"] = v
+    log(f"[B] evaluated {len(q_b)} trajectories")
+    return q_b
 
 
 # ── L3 ─────────────────────────────────────────────────────────────────────────
@@ -294,7 +337,7 @@ def l3_metrics(C, q_hat, eps_list):
             d = drift_scores({k: C[k][f"{rep}_q"] for k in keys}, keys)
             r[str(e)] = auc_ci([d[k] for k in keys if k[2] == 0.0], [d[k] for k in keys if k[2] == e])
         out["dynamic_L1"][rep] = r
-    for rep in L2_REPS:
+    for rep in L2_REPS + ("specvq",):
         r = {}
         for e in eps_list:
             if e == 0:
@@ -317,6 +360,12 @@ def verdicts(l1, l2, l3, eps_list):
     a = l1["ariadne"]["all"]
     v["SC1a"] = bool(a["count_correct"] >= 0.95 and a["kappa_rel_err"][0] <= 0.01)
     v["SC1b"] = bool(a["gap_rel_err"][0] <= 0.25)
+    b = l1["specvq"]["all"]
+    B = l2["specvq"]["all"]
+    v["B"] = dict(SC1a=bool(b["count_correct"] >= 0.95 and b["kappa_rel_err"][0] <= 0.01),
+                  SC1b=bool(b["gap_rel_err"][0] <= 0.25),
+                  **{f"SC2_{reg}": bool(B[reg][0] <= 2 * l2["raw"]["all"][reg][0])
+                     for reg in ("e_q_bound", "e_q_cont")})
     for reg in ("e_q_bound", "e_q_cont"):
         A, Rw, U = l2["ariadne"]["all"][reg], l2["raw"]["all"][reg], l2["untrained"]["all"][reg]
         v[f"SC2_{reg}"] = bool(A[0] <= 2 * Rw[0] and _disjoint_below(A, U))
@@ -335,6 +384,7 @@ def main():
     ap.add_argument("--width", type=int, default=512)
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--procs", type=int, default=10)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     out = Path(a.out)
@@ -349,10 +399,12 @@ def main():
     eps_list = [float(e) for e in man_ev["eps"]]
     t0 = time.perf_counter()
     C = load_curves(man_ev, a.split)
+    q_b = option_b(man_tr, man_ev, a.train, a.split, C, a.procs, log)
     floor = gap_floor(C)
     log(f"[L1] {len(C)} trajectories, gap floor {floor:.3e}")
     l1 = l1_metrics(C, floor, eps_list)
     q_hat, info = l2_run(man_tr, man_ev, a.train, a.split, C, a.width, a.epochs, log)
+    q_hat.update({("specvq", k): v for k, v in q_b.items()})
     l2 = l2_metrics(C, q_hat, eps_list)
     l3 = l3_metrics(C, q_hat, eps_list)
     res = dict(split=a.split, train=a.train, gap_floor=floor, lam_b=S.LAM_B.tolist(), lam_c=S.LAM_C.tolist(),

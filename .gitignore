@@ -83,3 +83,4 @@ mlruns/
 /demo/
 /.cache/
 benchmarks/results/compression/*/fields.jsonl
+benchmarks/results/spectral/*/l2_q.npz

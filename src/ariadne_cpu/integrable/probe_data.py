@@ -12,6 +12,10 @@ Families
   mixed   half: 2-3 solitary waves (kappa ~ U[0.5, 1.2], spacing >= 0.1 in kappa), half: 1-3 Gaussian bumps that
           break up into solitary waves + radiation                                               6 windows (H3)
 
+Solver step: DT_SOLVER, except splits named "spectral*" (the spectral-curve study, docs/curve_hypothesis.md,
+Deviation 1), which are solved at DT_SOLVER_SPECTRAL so that KdV band edges are conserved to ~1e-7 relative. The split
+name fixes the step, so cached fields can never mix the two.
+
 Counterfactual (pair family): in each window, two eps-solitary waves are fitted to the centre row and translated
 freely over the window: the ideal-elastic, radiation-free twin of that window. A window is "separated" if the two
 waves stay >= D_SEP apart (periodic distance) over the whole window; only separated windows get a counterfactual.
@@ -29,6 +33,7 @@ from ariadne_cpu.physics import kdv_bbm as kb
 L, N_GRID, N_FINE, DT_ROW, DT_SOLVER, W = 40.0, 128, 256, 0.05, 5e-3, 128
 EPS = (0.0, 0.05, 0.2, 0.5, 0.9)
 FAMILIES = {"single": 3, "pair": 8, "mixed": 6}
+DT_SOLVER_SPECTRAL = 1e-3
 D_SEP = 8.0
 PAIR_D0 = 30.0
 
@@ -51,6 +56,10 @@ class ProbeTrajectory:
 def _rng(*key):
     h = int.from_bytes(hashlib.sha256(repr(("probe",) + key).encode()).digest()[:8], "little")
     return np.random.default_rng(h)
+
+
+def solver_dt(split) -> float:
+    return DT_SOLVER_SPECTRAL if split.startswith("spectral") else DT_SOLVER
 
 
 def draw(family, split, index) -> dict:
@@ -97,7 +106,7 @@ def trajectory(family, eps, split, index) -> ProbeTrajectory:
     n_rows = FAMILIES[family] * W
     fine = kdv.PeriodicGrid(L, N_FINE)
     t = (np.arange(n_rows) + 0.5) * DT_ROW
-    uf = kb.solve(initial_condition(params, eps, fine.x), L, t, eps, dt=DT_SOLVER)
+    uf = kb.solve(initial_condition(params, eps, fine.x), L, t, eps, dt=solver_dt(split))
     u = kdv.sample_to_grid(uf, L, N_GRID).T
     return ProbeTrajectory(u=u, t=t, family=family, eps=float(eps), split=split, index=index, params=params)
 
