@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--eps", default=None, help="comma list (default: the system's grid)")
     ap.add_argument("--tokenizers", default="official,untrained")
     ap.add_argument("--no-tokens", action="store_true")
+    ap.add_argument("--refit", action="store_true", help="refit PatchVQ even if a fit exists (codebook split)")
     ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
     ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
@@ -81,14 +82,15 @@ def main():
     manifest = dict(system=a.system, split=a.split, counts=dict(zip(FAMS, counts, strict=True)), eps=eps_list,
                     eps_labels=[S.label(e) for e in eps_list], physics_key=probe_store.physics_key(sysarg),
                     normalisation=norm.to_dict(), tokenizers={})
-    if a.split == "codebook":
+    vq_path = root / f"patchvq_{probe_store.physics_key(sysarg)}.npz"
+    if a.split == "codebook" and (a.refit or not vq_path.is_file()):
         fields = []
         for _, fam, i, e in todo:
             u = probe_store.load_field(root, a.split, fam, i, e, sysarg)["u"]
             fields += [norm.forward(w) for w in np.split(u, u.shape[1] // probe_store.W, axis=1)]
         t1 = time.perf_counter()
         vq = controls.PatchVQ.fit(fields)
-        vq.save(root / f"patchvq_{probe_store.physics_key(sysarg)}.npz")
+        vq.save(vq_path)
         timing["patchvq_fit_s"] = time.perf_counter() - t1
         print(f"[patchvq] fitted on {len(fields)} windows in {timing['patchvq_fit_s']:.0f} s", flush=True)
 

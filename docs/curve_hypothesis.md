@@ -169,4 +169,26 @@ CC BY-NC 4.0 weights and are distributed, if at all, only as workflow artifacts 
 
 ## Deviations
 
-None yet.
+Logged in order, each before the evaluation it affects.
+
+1. **SC0 (ii) and the solver time step (2026-12-20, SC0 run).** At the time step used for the existing pilot and
+   codebook data ($\Delta t_{\text{solver}} = 5\times10^{-3}$) the KdV band edges drift by up to
+   $6\times10^{-5}$ ($4\times10^{-4}$ relative), which is time-discretisation error of the solver, not of the
+   spectral code. At $\Delta t = 10^{-3}$ the drift is $1.2\times10^{-7}$ relative, and SC0 (ii) passes there
+   (`tests/test_spectral.py`). Consequence: the fresh `spectral` evaluation split is generated at
+   $\Delta t = 10^{-3}$, so SC0 (ii) holds on the evaluated data. Pilot data stay at $5\times10^{-3}$; its drift is
+   far below the $E_\varepsilon$ effects (KdV gaps $\sim10^{-6}$, $E_{0.05}$ gaps $\sim10^{-2}$).
+2. **Score definitions made concrete (before any representation was scored).** Static witness SC3s: per window
+   the mean over rows of $\sum_{n\ge 2}\kappa_n + \sum_{j\le G}\gamma_j$, which is zero for a reflectionless
+   wave; it uses the positions of all bound states and gaps beyond the first, from L1 curves. Dynamic witness SC3d:
+   per trajectory $\sum_i \operatorname{Var}_t(c_i) / \sum_i \operatorname{Var}_{\text{all}}(c_i)$ with
+   $c = (\operatorname{Re} q, \operatorname{Im} q)$ on $\Lambda$, the total variance taken over all trajectories of
+   the comparison (KdV together with $E_\varepsilon$), for L1 and L2 curves. The SC1b resolvability floor is
+   10 × the median over KdV pair and mixed trajectories of the truth's maximal row-to-row gap drift.
+3. **Pilot-fixed values.** $\delta_b = 0.01$, $G = 8$, $\Lambda_b$ = 32 points in $[-1.6, -0.02]$, $\Lambda_c$ =
+   32 points in $[0.01, 4]$, 32 probed rows per window (4 rows of each of 8 time blocks), $g_\theta$ = MLP with
+   3 hidden layers of width 512, 30 epochs. These may still change on the pilot; the final values are recorded
+   here before the `spectral` split is evaluated.
+4. **Codebook tokens.** The `codebook` split had only been used to fit PatchVQ and had no Ariadne tokens; it was
+   tokenised (official and untrained Ariadne) for L2 training, without refitting PatchVQ (its file hash is
+   unchanged).
