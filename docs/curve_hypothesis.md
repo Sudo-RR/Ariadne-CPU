@@ -1,0 +1,172 @@
+# Research hypothesis: is the classical spectral curve encoded in Ariadne's tokens?
+
+**Status: pre-registered 2026-12-20, before any spectral quantity has been computed on these data.** The hypotheses,
+predictions, metrics and pass/fail thresholds below are fixed. The pilot may set only the items explicitly marked
+*pilot-fixed*; those values are committed before the final evaluation is run. Any later deviation is listed under
+[Deviations](#deviations) with its reason. Negative outcomes are reported as such.
+
+Context: the H1–H3 studies ([`integrability.md`](integrability.md), [report](report/integrability_report.pdf)) found
+no evidence that Ariadne's tokens encode integrable structure through *additive* features, and found that raw patches
+and a context-free k-means tokenizer identify sine-Gordon vs φ⁴ blind where Ariadne does not. This study asks a
+weaker and more geometric question:
+
+> **Q.** Given the classical spectral curve of an integrable field theory, is that geometry encoded in Ariadne's
+> token space, and if not, can Ariadne be modified so that it is?
+
+## 1. Plain-language background on Ariadne (the only non-mathematical part)
+
+Ariadne is a pretrained *tokenizer*: it cuts a 128 × 128 array into 1,024 patches of 4 × 4 samples and replaces each
+patch by two integers, a *shape code* (one of 8,192) and an *amplitude level* (one of 1,024), 23 bits in total. Each
+token corresponds to a 9-dimensional vector $z_p$ (its *latent*), and a learned *decoder* turns the 1,024 latents back
+into an approximate field (about 1 % error). The encoder looks at neighbouring patches, so a patch's token depends on
+its context. We use the published weights unchanged unless a step below says otherwise. As before, a space–time
+window $u(x,t)$ with $x$ along axis 0 (one full spatial period, 128 points) and $t$ along axis 1 (128 rows,
+$\Delta t = 0.05$) is fed to Ariadne as if it were a 2-D image; Ariadne is told nothing about the equation.
+
+## 2. The object
+
+**KdV.** $u_t + 6uu_x + u_{xxx} = 0$ on the periodic box $[-20, 20)$, $L = 40$, with Lax operator
+$\mathcal L = -\partial_x^2 - u$. Write the eigenvalue problem $\mathcal L\psi = \lambda\psi$ as $Y' = A(x,\lambda)Y$,
+
+```math
+A(x,\lambda) = \begin{pmatrix} 0 & 1 \\ -(u(x)+\lambda) & 0 \end{pmatrix}, \qquad
+M(\lambda) = \mathcal P \exp \int_{-L/2}^{L/2} A\,dx \in SL(2), \qquad
+\Delta(\lambda) = \operatorname{tr} M(\lambda) = 2\cos\big(p(\lambda)L\big).
+```
+
+The spectral curve is $\Gamma = \{(\lambda,\mu) : \mu^2 = \Delta(\lambda)^2 - 4\}$, with branch points at the band
+edges $\lambda_0 < \lambda_1 \le \lambda_2 < \dots$ (periodic and antiperiodic eigenvalues, $\Delta = \pm 2$).
+Under KdV $\Delta(\cdot\,;t)$ is independent of $t$ (isospectrality). The curve carries the integrable structure: the
+large-$k$ expansion of the quasi-momentum $p(k)$, $\lambda = k^2$, generates the KdV charges; the $a$-periods of
+$p\,d\lambda$ are the actions; the angles live on the Jacobian $J(\Gamma)$ and move linearly. On our box the curve is
+nearly degenerate: a soliton of parameter $\kappa$ gives an exponentially thin band at $\lambda \approx -\kappa^2$,
+radiation opens small gaps in the continuous spectrum $\lambda > 0$.
+
+**Patch factorisation.** With patches of width $h = 4\,\delta x = 1.25$ along $x$,
+
+```math
+M(\lambda) = T_{32}(\lambda)\,T_{31}(\lambda)\cdots T_1(\lambda), \qquad
+T_p(\lambda) = \mathcal P \exp \int_{x_p}^{x_p+h} A\,dx ,
+```
+
+and $T_p$ depends only on $u$ restricted to patch $p$. Each of a window's 128 time rows therefore has its own
+complete curve, assembled from 32 local factors; KdV requires all 128 to coincide.
+
+**The control family.** $E_\varepsilon$: $u_t + 6uu_x + (1-\varepsilon)u_{xxx} - \varepsilon u_{xxt} = 0$,
+$\varepsilon \in \{0.05, 0.2, 0.5, 0.9\}$, has no Lax pair. Its fields still have a well-defined *KdV* curve; it is
+simply not conserved. A second, static difference follows analytically. The $E_\varepsilon$ solitary wave is
+$u = 2\kappa^2\operatorname{sech}^2(\beta\xi)$ with $\beta = \kappa/\sqrt{D}$, $D = 1 + \varepsilon(4\kappa^2 - 1)$:
+a Pöschl–Teller well with $\nu(\nu+1) = 2D$. Only $\nu = 1$ ($D = 1$, i.e. KdV or $\kappa = 1/2$) is reflectionless.
+On the line its bound states are $\lambda_n = -\beta^2(\nu - n)^2$, $0 \le n < \nu$; for example
+
+| ε | κ | ν | bound states of $\mathcal L$ |
+|---|---|---|---|
+| 0 | any | 1 | $-\kappa^2$ only |
+| 0.05 | 1.2 | 1.151 | −1.541, −0.027 |
+| 0.2 | 1.0 | 1.357 | −1.152, −0.080 |
+| 0.9 | 1.2 | 2.789 | −2.120, −0.872, −0.170 |
+
+So a single $E_\varepsilon$ snapshot already has extra bound states and open gaps that a KdV soliton does not. We
+therefore separate a **static** witness (the curve of one row) from a **dynamic** witness (its drift in $t$).
+
+**Sine-Gordon** ($\varphi_{tt} - \varphi_{xx} + \sin\varphi = 0$) has a 2 × 2 Faddeev–Takhtajan Lax operator
+$\psi_x = U(\lambda;\varphi,\varphi_t)\psi$ whose coefficients involve $\varphi_t$. Kink rapidities are spectral data.
+φ⁴ has no Lax pair; the sine-Gordon curve of a φ⁴ field serves as the non-integrable control. The exact form of $U$
+used is fixed in the implementation and validated against exact kink and breather spectra before use.
+
+## 3. Three levels of "encoded"
+
+| Level | Definition | What it tests |
+|---|---|---|
+| **L1 Information** | $\Gamma$ computed from the decoded field $D(\tau)$ | how much error token rounding puts into the curve |
+| **L2 Local, compositional** | a *patch-local* map $g_\theta : z_p \mapsto T_p(\lambda)$ whose ordered product reproduces $\Delta$ on held-out windows | whether the geometry lives in the tokens, assembled by the exact group law, with nothing learned globally |
+| **L3 Invariant (witness)** | the L1 or L2 curve is constant in $t$ for KdV and drifts for $E_\varepsilon$ | whether integrability is *visible* through the representation |
+
+L2 is the natural notion of a tokenizer "encoding" a curve. It is strictly stronger than the earlier H3 probes:
+those allowed additive pooled features, while L2 allows any nonlinear map per patch, combined multiplicatively.
+$g_\theta$ is a small MLP (size *pilot-fixed*) that outputs $T_p$ in the interaction picture relative to the free
+transfer matrix, so that no learned factor has to represent fast free rotation. It is trained on the codebook split
+against $T_p$ computed from the true field on the 256-point solver grid.
+
+## 4. Representations compared
+
+Exactly the H1–H3 set, on identical windows and identical probes:
+- **Ariadne** (official weights, FP32);
+- **raw 4 × 4 patches** (ceiling: the same $g_\theta$ applied to the patch values);
+- **PatchVQ** (context-free 23-bit k-means tokenizer);
+- **untrained Ariadne** (same architecture, random weights, seed 0).
+
+Plus two non-learned references:
+- **truth**: the curve of the 256-point solver field;
+- **sampled truth**: the curve of the true field sampled on the 128-point grid with the same interpolation used for
+  decoded fields. Any quantity the sampled truth cannot resolve is reported as *unresolvable at 128²*, and no
+  representation is scored on it.
+
+## 5. Hypotheses, metrics, thresholds and predictions
+
+Curve coordinates per row: the bound eigenvalues $\{\lambda < -\delta_b\}$ (reported as $\kappa = \sqrt{-\lambda}$),
+the first $G$ resolvable gap widths $\gamma_j$ in $\lambda > 0$, and the quasi-momentum $q(\lambda) =
+L^{-1}\operatorname{arccosh}(\Delta(\lambda)/2)$ on a grid $\Lambda = \Lambda_b \cup \Lambda_c$ (bound region,
+continuum). $q$ is used instead of $\Delta$ because $|\Delta| \sim e^{\kappa L}$ in gaps. *Pilot-fixed:* $\delta_b$,
+$G$ (only gaps wider than 10 × the reference's KdV row drift count as resolvable), and the grid $\Lambda$.
+
+| ID | Hypothesis | Metric | Pass if | Predicted |
+|---|---|---|---|---|
+| **SC0** | The reference is valid (a gate: if it fails, the study stops) | (i) one-soliton $\kappa$; (ii) KdV row-to-row curve drift on the solver grid; (iii) Hill-matrix band edges vs the Magnus discriminant; (iv) $E_\varepsilon$ solitary-wave bound states vs the table above | (i) $\le 10^{-6}$; (ii) $\le 10^{-6}$ relative; (iii) agree to $10^{-6}$; (iv) agree to the finite-box correction, reported | pass |
+| **SC1a** | L1: the soliton part of the curve survives Ariadne | correct bound-state count; relative $\kappa$ error | count correct on ≥ 95 % of rows and median relative error ≤ 1 % | pass |
+| **SC1b** | L1: the fine structure survives Ariadne | relative error of resolvable gap widths $\gamma_j$ | median ≤ 25 % | **fail** (background tokens flip at perturbations ~10⁻⁴) |
+| **SC2** | L2: the curve is encoded locally and compositionally | $e_\Delta$ = median over held-out rows of RMS$_{\lambda\in\Lambda}|\hat q - q|$, separately on $\Lambda_b$ and $\Lambda_c$ | $e_\Delta^{\text{Ariadne}} \le 2\,e_\Delta^{\text{raw}}$ and below untrained Ariadne with disjoint bootstrap 95 % CIs | pass on $\Lambda_b$, **fail** on $\Lambda_c$ |
+| **SC3s** | Static witness: one row tells KdV from $E_\varepsilon$ | AUC of the number and positions of bound states, single-wave windows | AUC ≥ 0.9 with CI lower bound > 0.5 at ε ≥ 0.2 | truth: pass; Ariadne: pass at ε ≥ 0.5, uncertain at 0.2 |
+| **SC3d** | Dynamic witness: isospectral drift tells KdV from $E_\varepsilon$ | per-trajectory drift score = within-trajectory / total variance of the curve coordinates (pair and mixed families) | as SC3s | truth: pass at ε ≥ 0.2; Ariadne: **fail** at ε ≤ 0.2 |
+| **SC4** | Sine-Gordon vs φ⁴: SC1–SC3 with the sine-Gordon curve | as above | as above | Ariadne **fails** SC2 (its Lax operator needs $\varphi_t$; Ariadne recovers kink velocity with R² ≈ 0.1); raw and PatchVQ pass |
+
+Interpretation, fixed in advance:
+- SC2 passes for Ariadne → **the curve is naturally encoded** (locally, compositionally).
+- SC1 passes but SC2 fails → **encoded only as information**, recoverable through the decoder but not present in
+  the tokens' local structure.
+- SC3 fails while the truth passes → integrability is **not visible** through Ariadne at that ε.
+
+## 6. Modifications (if the curve is not naturally encoded)
+
+Reported separately from the natural-encoding results of Section 5, since they change the question from "naturally
+encodes" to "can be made to encode".
+
+| ID | Modification | Training | Pass if | Predicted |
+|---|---|---|---|---|
+| **A** | Spectral adapter: L2 itself | readout only | = SC2 | as SC2 |
+| **B** | Spectral codebook: two-stage residual k-means (13 + 10 bits = 23 bits, Ariadne's budget) on interaction-picture features of $T_p(\lambda)$, $\lambda \in \Lambda$; each code also stores the mean field patch of its members for decoding | none (k-means) | SC1a, SC1b and SC2 criteria met by exact composition; field error reported, no threshold | curve: pass; field error worse than Ariadne |
+| **C1** | Fine-tune Ariadne with a KdV spectral loss $\mathcal L_{\text{rec}} + \alpha\,\lVert q_{D(\tau)} - q_{\text{true}}\rVert^2$ (differentiable Magnus product) | CPU or GitHub Actions | passes SC2 on $\Lambda_c$ and SC3d at ε = 0.2, while pooled rel-L1 on the original 12-field corpus stays ≤ 0.80 % | uncertain |
+| **C2** | Fine-tune Ariadne with a self-supervised, theory-agnostic conservation loss: learned window functionals $f_k(z)$, penalising within-trajectory variance relative to total variance (no Lax operator named) | as C1 | (i) H3b conservation spectrum separates KdV from $E_{0.2}$ with disjoint CIs; (ii) **transfer**: separates sine-Gordon from φ⁴, which C2 never saw | (i) uncertain; (ii) likely **fail** |
+| **D** | Action–angle tokens: $g$ global tokens for the actions $J_j$ and angles on $J(\Gamma)$, with Ariadne coding the residual | new model | exploratory, KdV only, no pass criterion | — |
+
+C1 and C2 are trained on KdV only (and C2 never sees a Lax operator); the fine-tuned checkpoints derive from the
+CC BY-NC 4.0 weights and are distributed, if at all, only as workflow artifacts with attribution.
+
+## 7. Protocol
+
+- **Splits.** Development (pilot-fixed choices, model sizes, bugs) on the existing `codebook` and `pilot` splits.
+  Final evaluation on a **fresh split `spectral`** (new seeds, n = 40 / 40 / 60 per ε or theory), run **once** per
+  representation and modification. C1/C2 train on a fresh `spectral_train` split.
+- **No threshold changes** after this commit. Pilot results may change only the *pilot-fixed* items.
+- **Uncertainty.** Bootstrap 95 % CIs over trajectories (not rows), 1,000 resamples, fixed seed.
+- **Caching** by (dataset, field, checkpoint hash, normalisation, representation, implementation version), as before.
+- **Known confounds, measured and reported:** Ariadne's x-edge effect (its grid is not periodic, so $T_1$ and $T_{32}$
+  may be degraded); discretisation error of the 128-point grid (via sampled truth); finite-box corrections to the
+  line spectra.
+- **Compute (estimates, to be replaced by measurements).** Reference and L1–L3: under 1 h of CPU. Tokenising the
+  `spectral` split: about 2 h. B: minutes. C1/C2: one 6-hour GitHub Actions run each, plus about 1 h re-tokenising.
+
+## 8. Deliverables
+
+- `physics/spectral.py` (Ariadne-free): Magnus discriminant, Hill-matrix band edges, quasi-momentum, curve
+  coordinates, sine-Gordon Lax operator; tests against exact spectra.
+- Probe and modification code under `integrable/`; results in `benchmarks/results/spectral/`.
+- A spectral explorer (self-contained HTML): $q(\lambda)$ animated over $t$ for KdV vs $E_\varepsilon$, spectral
+  worldlines (bound states vs $t$ through collisions), the real section of $\Gamma$, and the patch-by-patch assembly
+  of $M(\lambda)$, for truth and each representation.
+- A new section of the mathematical report, with the outcome of every row of Sections 5 and 6, passes and failures
+  alike.
+
+## Deviations
+
+None yet.

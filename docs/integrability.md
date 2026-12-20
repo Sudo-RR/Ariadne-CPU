@@ -35,6 +35,12 @@ Interactive explorers (self-contained HTML; download and open locally):
 field. Integrability can be identified blind from tokenised fields by counting conserved additive functionals, but
 in these studies a physics-agnostic tokenizer is the better lens.
 
+## Next: the spectral curve
+
+A follow-up study, pre-registered before any computation, asks whether the classical spectral curve (monodromy,
+band edges, quasi-momentum) is encoded locally and compositionally in Ariadne's tokens, and whether Ariadne can be
+modified so that it is: [`curve_hypothesis.md`](curve_hypothesis.md).
+
 ## Reproduce
 
 ```
