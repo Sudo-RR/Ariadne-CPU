@@ -8,7 +8,8 @@ Same structure, statistics and thresholds as spectral_analyse.py (whose helpers 
 L1  curves of decoded fields against the lifted 256-point truth: bound-state count (with multiplicity) and relative
     position error, continuum gap widths above the resolvability floor, e_q on Z_B and Z_C.
 L2  patch-local MLP g: features -> complex interaction-picture residuals of the patch's 4 rows, composed exactly.
-L3  static witness (single family: sum of continuum gaps) and dynamic witness (q drift, pair family; mixed reported separately).
+L3  static witness (single family: sum of continuum gaps) and dynamic witness (q drift, pair family;
+    mixed reported separately).
 References that are not scored: sampled (128-point chi), noise (sampled + Ariadne-sized white noise),
 unlifted (sine-Gordon only: the curve of phi itself, which chi cannot see).
 """
