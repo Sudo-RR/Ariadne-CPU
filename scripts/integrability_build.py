@@ -63,6 +63,7 @@ def main():
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--procs", type=int, default=10)
+    ap.add_argument("--shard", default=None, help="k/n: build only every n-th (family, index, eps) from k (CI matrix)")
     a = ap.parse_args()
     counts = [int(c) for c in a.n.split(",")]
     S = SYSTEMS[a.system]
@@ -70,6 +71,11 @@ def main():
     root = Path(a.root)
     sysarg = None if a.system == "kdv" else a.system
     todo = jobs(a.split, counts, eps_list)
+    if a.shard:
+        k, n = (int(x) for x in a.shard.split("/"))
+        if not 0 <= k < n or a.split == "codebook":
+            raise SystemExit("--shard needs 0 <= k < n and is not allowed for the codebook split (PatchVQ fit)")
+        todo = todo[k::n]
 
     t0 = time.perf_counter()
     with ProcessPoolExecutor(a.procs) as ex:

@@ -1,0 +1,159 @@
+name: Spectral-curve study (CPU, sharded)
+
+# Manual only. Runs one split of the pre-registered spectral-curve study (docs/curve_hypothesis.md) entirely on
+# GitHub-hosted runners: every field, token, decoded window and curve is regenerated from seeded code (nothing is
+# uploaded from a laptop). The evaluated split is sharded round-robin over a job matrix; the codebook (training)
+# split is built once. Intermediate artifacts (fields, tokens, curves) live 2 days; results 30 days.
+#   system kdv: KdV vs KdV-BBM (scripts/spectral_build.py, spectral_analyse.py)
+#   system kg : sine-Gordon vs phi^4 (scripts/sg_spectral_build.py, sg_spectral_analyse.py)
+on:
+  workflow_dispatch:
+    inputs:
+      system: {description: "kdv or kg", type: choice, options: [kdv, kg], default: kdv}
+      split: {description: "evaluated split (pilot = 8,8,10; spectral = 40,40,60)", default: spectral}
+      n: {description: "trajectories per family: single,pair,mixed", default: "40,40,60"}
+      shards: {description: "parallel jobs for the evaluated split (<= 20)", default: "16"}
+      analyse: {description: "run the analysis after the build", type: boolean, default: true}
+      out: {description: "results folder name under benchmarks/results/spectral/", default: eval}
+
+permissions:
+  contents: read
+
+env:
+  CKPT_SHA256: 6d3738e7af2680d270db579d7ece4c09bf9b7351f23c75abdbd13820fa2348bd
+  UPSTREAM_COMMIT: a982ee125cff0cd341e9638f27ab65c837f6e191
+  CODEBOOK_N: "10,10,20"
+  OMP_NUM_THREADS: "1"
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+      build: ${{ steps.s.outputs.build }}
+      analyse: ${{ steps.s.outputs.analyse }}
+    steps:
+      - id: s
+        run: |
+          n="${{ inputs.shards }}"
+          [ "$n" -ge 1 ] && [ "$n" -le 20 ] || { echo "shards must be 1..20"; exit 1; }
+          echo "shards=$(python3 -c "import json; print(json.dumps(list(range($n))))")" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.system }}" = kdv ]; then
+            echo "build=scripts/spectral_build.py" >> "$GITHUB_OUTPUT"; echo "analyse=scripts/spectral_analyse.py" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=scripts/sg_spectral_build.py" >> "$GITHUB_OUTPUT"; echo "analyse=scripts/sg_spectral_analyse.py" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Codebook-split fields and the PatchVQ control fit (physics only, no checkpoint). Needed by every shard.
+  patchvq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+        with: {checkpoint: "false"}
+      - run: |
+          python -u scripts/integrability_build.py --system ${{ inputs.system }} --split codebook --n "$CODEBOOK_N" \
+            --no-tokens --procs "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu/, retention-days: 2}
+
+  # Codebook-split tokens, L2 training data and (KdV) the option-B spectral codebook. Needed only by the analysis.
+  codebook:
+    needs: [setup, patchvq]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+      - uses: actions/download-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu}
+      - run: |
+          python -u scripts/integrability_build.py --system ${{ inputs.system }} --split codebook --n "$CODEBOOK_N" \
+            --threads "$(nproc)" --procs "$(nproc)"
+      - run: python -u ${{ needs.setup.outputs.build }} --split codebook --stage l2data --procs "$(nproc)"
+      - if: inputs.system == 'kdv'
+        name: Fit the option-B spectral codebook (as spectral_analyse.option_b would)
+        run: |
+          python - <<'PY'
+          import sys, time
+          sys.path.insert(0, "scripts")
+          import numpy as np
+          import spectral_analyse as SA
+          from ariadne_cpu.integrable import spectral_codebook as SC
+          man = SA.load_manifest("codebook")
+          D = np.load(SA.spec_root(man) / "l2" / "codebook.npz")
+          t0 = time.perf_counter()
+          SC.SpectralCodebook.fit(D["R"].astype(np.float64), D["raw"].astype(np.float64)).save(
+              SA.spec_root(man) / "spectral_codebook.npz")
+          print(f"[B] codebook fitted on {len(D['R'])} patches in {time.perf_counter() - t0:.0f}s")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codebook
+          retention-days: 2
+          path: |
+            .cache/ariadne_cpu/
+            !.cache/ariadne_cpu/spectral/*/decoded_*/**
+
+  # One shard of the evaluated split: fields, tokens (official + untrained), decoded windows, curves.
+  shard:
+    needs: [setup, patchvq]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ${{ fromJSON(needs.setup.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+      - uses: actions/download-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu}
+      - name: Fields and tokens
+        run: |
+          python -u scripts/integrability_build.py --system ${{ inputs.system }} --split ${{ inputs.split }} \
+            --n "${{ inputs.n }}" --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)" --procs "$(nproc)"
+      - name: Decode
+        run: |
+          python -u ${{ needs.setup.outputs.build }} --split ${{ inputs.split }} --stage decode \
+            --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)"
+      - name: Curves
+        run: |
+          python -u ${{ needs.setup.outputs.build }} --split ${{ inputs.split }} --stage curves \
+            --shard "${{ matrix.k }}/${{ inputs.shards }}" --procs "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.k }}
+          retention-days: 2
+          path: |
+            .cache/ariadne_cpu/
+            !.cache/ariadne_cpu/spectral/*/decoded_*/**
+            !.cache/ariadne_cpu/integrability/fields_*/codebook/**
+            !.cache/ariadne_cpu/integrability/fine_*/codebook/**
+
+  analyse:
+    if: inputs.analyse
+    needs: [setup, codebook, shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+      - uses: actions/download-artifact@v4
+        with: {pattern: "*", path: .cache/ariadne_cpu, merge-multiple: true}
+      - name: Analyse
+        run: |
+          set -o pipefail
+          nproc; lscpu | grep "Model name" || true
+          extra=""; [ "${{ inputs.system }}" = kdv ] && extra="--procs $(nproc)"
+          python -u ${{ needs.setup.outputs.analyse }} --split ${{ inputs.split }} --train codebook \
+            --out "benchmarks/results/spectral/${{ inputs.out }}" --threads "$(nproc)" $extra 2>&1 | tee analyse_stdout.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ inputs.system }}-${{ inputs.out }}
+          retention-days: 30
+          path: |
+            benchmarks/results/spectral/${{ inputs.out }}
+            analyse_stdout.log

@@ -1,0 +1,29 @@
+name: Set up Ariadne-CPU
+description: Python 3.11, CPU torch, the package with analysis extras and (optionally) the SHA256-verified checkpoint
+inputs:
+  checkpoint:
+    description: "fetch the official checkpoint to upstream/ariadne/weights/ariadne_final.pt"
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with: {python-version: "3.11", cache: pip}
+    - shell: bash
+      run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e ".[analysis]"
+    - if: inputs.checkpoint == 'true'
+      uses: actions/cache@v4
+      id: ckpt
+      with: {path: /home/runner/.cache/ariadne/ariadne_final.pt, key: "ariadne-ckpt-${{ env.CKPT_SHA256 }}"}
+    - if: inputs.checkpoint == 'true' && steps.ckpt.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/ariadne
+        curl -fL --retry 3 -o ~/.cache/ariadne/ariadne_final.pt \
+          "https://raw.githubusercontent.com/LeviLingsch/Ariadne/$UPSTREAM_COMMIT/weights/ariadne_final.pt"
+    - if: inputs.checkpoint == 'true'
+      shell: bash
+      run: |
+        echo "$CKPT_SHA256  /home/runner/.cache/ariadne/ariadne_final.pt" | sha256sum -c -
+        mkdir -p upstream/ariadne/weights
+        cp /home/runner/.cache/ariadne/ariadne_final.pt upstream/ariadne/weights/ariadne_final.pt

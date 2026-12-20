@@ -169,9 +169,14 @@ def main():
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--procs", type=int, default=10)
     ap.add_argument("--blocks", type=int, default=2)
+    ap.add_argument("--shard", default=None, help="k/n: decode/curves only every n-th item from k (CI matrix)")
     a = ap.parse_args()
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     man = load_manifest(a.split)
+    if a.shard:
+        if a.stage == "l2data":
+            raise SystemExit("--shard is not supported for l2data")
+        man["_shard"] = SB.parse_shard(a.shard)
     if a.stage == "decode":
         SB.stage_decode(man, a.split, a.threads)
     elif a.stage == "curves":

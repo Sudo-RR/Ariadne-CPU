@@ -39,7 +39,20 @@ def out_root(man):
 
 
 def items(man):
-    return [(fam, i, float(e)) for fam, n in man["counts"].items() for i in range(n) for e in man["eps"]]
+    """All (family, index, eps) of a split; only shard k of n (round robin) when man["_shard"] = (k, n)."""
+    it = [(fam, i, float(e)) for fam, n in man["counts"].items() for i in range(n) for e in man["eps"]]
+    k, n = man.get("_shard", (0, 1))
+    return it[k::n]
+
+
+def parse_shard(spec):
+    """'k/n' -> (k, n), 0 <= k < n; None -> (0, 1)."""
+    if not spec:
+        return 0, 1
+    k, n = (int(x) for x in spec.split("/"))
+    if not 0 <= k < n:
+        raise ValueError(f"bad shard {spec!r}")
+    return k, n
 
 
 def patches_to_grid(P):
@@ -169,8 +182,13 @@ def main():
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--procs", type=int, default=10)
     ap.add_argument("--blocks", type=int, default=2, help="time blocks per window for l2data")
+    ap.add_argument("--shard", default=None, help="k/n: decode/curves only every n-th item from k (CI matrix)")
     a = ap.parse_args()
     man = json.loads((ROOT / f"manifest_{a.split}.json").read_text())
+    if a.shard:
+        if a.stage == "l2data":
+            raise SystemExit("--shard is not supported for l2data")
+        man["_shard"] = parse_shard(a.shard)
     for v in man["tokenizers"].values():
         v["dir"] = v["dir"].replace("\\", "/")
     if a.stage == "decode":
