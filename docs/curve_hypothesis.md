@@ -258,3 +258,22 @@ Logged in order, each before the evaluation it affects.
      tokenised for L2 training without refitting PatchVQ); final evaluation once on a fresh kink-theory
      `spectral` split, n = 40 / 40 / 60 per theory, at the existing solver step (the unlifted sine-Gordon curve is
      conserved to ~10⁻⁷ at $\Delta t = 5\times10^{-3}$ on the pilot).
+7. **SC4 gap floor and family-separated dynamic witnesses (2026-12-20, after the SC4 pilot curves, before any
+   evaluation-split data existed; approved by the project owner).** Gap widths scale with the reflection of the
+   potential: a degenerate band edge $k_n = n\pi/L$ of the vacuum ($\Delta = 2\cos kL$) splits by
+   $\delta k_n \approx 2|q_n|$, $q_n$ the Fourier coefficient at $2k_n$ of the off-diagonal coupling. Kinks and
+   breathers are reflectionless, so with the true $\varphi$ their gaps are exponentially small in the box
+   ($\propto e^{-\gamma d}$) and conserved; φ⁴ radiation of amplitude $A$ opens gaps $\propto A$. The $\chi$ lift
+   loses the sign of $\sin(\varphi/2)$; a breather changes that sign every half-period, so its lifted field has
+   corners, reflects, and has gaps that are neither small nor conserved. Measured on the pilot truth (ε = 0 vs
+   φ⁴): median gap widths single $6\times10^{-6}$ vs $2\times10^{-6}$, pair $8\times10^{-5}$ vs $4\times10^{-2}$,
+   mixed $2\times10^{-2}$ vs $5\times10^{-2}$; median max $q$ drift at ε = 0, lifted vs unlifted: pair
+   $3.6\times10^{-3}$ vs $1.8\times10^{-7}$, mixed $0.19$ vs $2.3\times10^{-7}$. Pooling pair and mixed therefore
+   mixed noise with an observable artefact of radiation size: the floor of Deviation 6 came out at 0.663 and
+   excluded nearly every gap. Changes: (i) the gap floor is 10 × the median over the ε = 0 **pair** trajectories of
+   the truth's max row-to-row gap drift (pilot value $4.5\times10^{-3}$); gap errors are still scored on all
+   families, since truth and reconstruction share the lift. (ii) The dynamic witnesses SC3d (L1 and L2) are scored
+   on the **pair** family; the mixed family is reported separately (`"mixed"` in `results.json`) and is not
+   scored, because at ε = 0 it is not an isospectral baseline after the lift. Drift scores are normalised within
+   each family. The static witness stays on the single family (Deviation 6). Thresholds are unchanged. The pilot
+   results file of the cloud run of 2026-12-20 still uses the Deviation 6 definitions.

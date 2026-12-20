@@ -8,7 +8,7 @@ Same structure, statistics and thresholds as spectral_analyse.py (whose helpers 
 L1  curves of decoded fields against the lifted 256-point truth: bound-state count (with multiplicity) and relative
     position error, continuum gap widths above the resolvability floor, e_q on Z_B and Z_C.
 L2  patch-local MLP g: features -> complex interaction-picture residuals of the patch's 4 rows, composed exactly.
-L3  static witness (single family: sum of continuum gaps) and dynamic witness (q drift, pair + mixed).
+L3  static witness (single family: sum of continuum gaps) and dynamic witness (q drift, pair family; mixed reported separately).
 References that are not scored: sampled (128-point chi), noise (sampled + Ariadne-sized white noise),
 unlifted (sine-Gordon only: the curve of phi itself, which chi cannot see).
 """
@@ -52,10 +52,11 @@ def load_curves(man, split):
 
 
 def gap_floor(C):
-    """10 x the median over sine-Gordon pair/mixed trajectories of the truth's max row-to-row gap drift."""
+    """10 x the median over sine-Gordon PAIR trajectories of the truth's max row-to-row gap drift (Deviation 7: the
+    mixed family is excluded because the chi lift is not isospectral for breathers, so its drift is not noise)."""
     d = []
     for (fam, _, e), c in C.items():
-        if e == 0.0 and fam in ("pair", "mixed"):
+        if e == 0.0 and fam == "pair":
             g = c["truth_gaps"].reshape(-1, P.N_GAPS)
             ok = np.isfinite(g).all(0)
             if ok.any():
@@ -191,28 +192,33 @@ def drift_scores(Q, keys):
     return {k: float(_qcoords(Q[k]).var(0).sum() / tot) for k in keys}
 
 
+def _dyn_auc(Q, keys):
+    d = drift_scores(Q, keys)
+    return SA.auc_ci([d[k] for k in keys if k[2] == 0.0], [d[k] for k in keys if k[2] == 1.0])
+
+
 def l3_metrics(C, q_hat):
+    """Deviation 7: dynamic witnesses are scored on the PAIR family (primary, key "1.0"); the mixed family, whose
+    breathers are not isospectral after the chi lift, is reported separately (key "mixed") and never scored. The
+    static witness uses the single family as before. Drift scores are normalised within each family set."""
     out = dict(static={}, dynamic_L1={}, dynamic_L2={}, drift_sine_gordon={})
     single = [k for k in C if k[0] == "single"]
-    dyn = [k for k in C if k[0] in ("pair", "mixed")]
+    fams = {f: [k for k in C if k[0] == f] for f in ("pair", "mixed")}
     for rep in ("truth",) + L1_REPS:
         s = {k: static_score(C[k], rep) for k in single}
         out["static"][rep] = {"1.0": SA.auc_ci([s[k] for k in single if k[2] == 0.0],
                                                [s[k] for k in single if k[2] == 1.0])}
-        d = drift_scores({k: C[k][f"{rep}_q"] for k in dyn}, dyn)
-        out["dynamic_L1"][rep] = {"1.0": SA.auc_ci([d[k] for k in dyn if k[2] == 0.0],
-                                                   [d[k] for k in dyn if k[2] == 1.0])}
-        out["dynamic_L1"][rep]["by_family"] = {
-            fam: SA.auc_ci([d[k] for k in dyn if k[2] == 0.0 and k[0] == fam],
-                           [d[k] for k in dyn if k[2] == 1.0 and k[0] == fam]) for fam in ("pair", "mixed")}
+        Q = {k: C[k][f"{rep}_q"] for k in C}
+        out["dynamic_L1"][rep] = {"1.0": _dyn_auc(Q, fams["pair"]), "mixed": _dyn_auc(Q, fams["mixed"])}
     for rep in L2_REPS:
-        d = drift_scores({k: q_hat[(rep, k)] for k in dyn}, dyn)
-        out["dynamic_L2"][rep] = {"1.0": SA.auc_ci([d[k] for k in dyn if k[2] == 0.0],
-                                                   [d[k] for k in dyn if k[2] == 1.0])}
-    sg = [k for k in dyn if k[2] == 0.0]
+        Q = {k: q_hat[(rep, k)] for k in C}
+        out["dynamic_L2"][rep] = {"1.0": _dyn_auc(Q, fams["pair"]), "mixed": _dyn_auc(Q, fams["mixed"])}
     for rep in ("unlifted", "truth"):
-        v = [float(np.abs(C[k][f"{rep}_q"] - C[k][f"{rep}_q"].reshape(-1, len(P.Z))[0]).max()) for k in sg]
-        out["drift_sine_gordon"][rep] = dict(median_max_abs_drift=SA.boot_ci(v))
+        out["drift_sine_gordon"][rep] = {}
+        for f, keys in fams.items():
+            v = [float(np.abs(C[k][f"{rep}_q"] - C[k][f"{rep}_q"].reshape(-1, len(P.Z))[0]).max())
+                 for k in keys if k[2] == 0.0]
+            out["drift_sine_gordon"][rep][f] = dict(median_max_abs_drift=SA.boot_ci(v))
     return out
 
 
