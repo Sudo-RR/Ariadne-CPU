@@ -208,10 +208,53 @@ Logged in order, each before the evaluation it affects.
    32 points in $[0.01, 4]$, 32 probed rows per window (4 rows of each of 8 time blocks), $g_\theta$ = MLP with
    3 hidden layers of width 512, 30 epochs. **Frozen unchanged after the pilot** (2026-12-20), before the
    `spectral` split was tokenised.
+4. **Codebook tokens.** The `codebook` split had only been used to fit PatchVQ and had no Ariadne tokens; it was
+   tokenised (official and untrained Ariadne) for L2 training, without refitting PatchVQ (its file hash is
+   unchanged).
 5. **Option B scoring.** The spectral codebook stores transfer data only on $\Lambda$, so band edges cannot be found
    from its composed monodromy. Its SC1 numbers use its *decoded field* (the mean member patch per code), and its
    SC2 number uses the exact composition of its code centroids. Its SC2 threshold is the same as Ariadne's (2 × the
    raw-patch L2 error); the untrained-Ariadne comparison does not apply to it.
-4. **Codebook tokens.** The `codebook` split had only been used to fit PatchVQ and had no Ariadne tokens; it was
-   tokenised (official and untrained Ariadne) for L2 training, without refitting PatchVQ (its file hash is
-   unchanged).
+6. **SC4 made concrete (2026-12-20, before any SC4 representation was scored).** Recorded with the reference code
+   (`physics/sg_spectral.py`, `integrable/sg_probe.py`, gate tests in `tests/test_sg_spectral.py`).
+   - *Lax operator.* With $\xi = (x+t)/2$, $\eta = (t-x)/2$ the equation is $\varphi_{\xi\eta} = -\sin\varphi$,
+     with the AKNS pair $A = \begin{psmallmatrix}-i\zeta & -a/2\\ a/2 & i\zeta\end{psmallmatrix}$,
+     $B = -\tfrac{i}{4\zeta}\begin{psmallmatrix}\cos\varphi & \sin\varphi\\ \sin\varphi & -\cos\varphi\end{psmallmatrix}$,
+     $a = \varphi_t + \varphi_x$ (zero curvature verified symbolically), and $U = (A - B)/2$ in the laboratory
+     frame. Continuum: real $\zeta$; kink of velocity $v$: $\zeta = \tfrac i2\sqrt{(1-v)/(1+v)}$; breather at
+     rest: $\zeta = \tfrac12(\pm\omega + i\sqrt{1-\omega^2})$. Gate (SC0 analogue), passed: these eigenvalues
+     to $\le 10^{-6}$ (independent Fourier quadratic-eigenvalue solver), $\Delta = \pm 2$ at the periodic and
+     antiperiodic eigenvalues to $10^{-5}$, free-space $\Delta$, and $\Delta$ conserved to $< 10^{-6}$ under
+     sine-Gordon but drifting by $> 10^{-2}$ under φ⁴.
+   - *The observable.* Tokens see $\chi = -\cos(\varphi/2)$ (sine-Gordon) or $\chi = \varphi$ (φ⁴), which
+     loses the sign of $\sin(\varphi/2)$. The curve is computed on the field lifted from $\chi$:
+     $\cos\tilde\varphi = 2\chi^2 - 1$, $\sin\tilde\varphi = -2\chi s$, $\tilde a = 2(\chi_t + \chi_x)\,
+     s/(s^2 + \eta^2)$, $s = \sqrt{1-\chi^2}$, $\eta = 10^{-3}$ (a 0/0 guard), with $\chi$ clipped to $[-1, 1]$.
+     For sine-Gordon this equals the true operator up to a local $\sigma_3$ gauge wherever $\sin(\varphi/2) < 0$:
+     exact when that sign is constant along a row, broken where $\varphi$ passes a vacuum with
+     $\varphi_t \ne 0$ (breathers, radiation). For φ⁴ the lift *defines* the control's sine-Gordon curve. Truth =
+     lifted 256-point solver field with exact $\chi_t$; decoded windows use $\chi_t$ from 4th-order differences
+     along rows. Unscored references: *sampled* (128-point $\chi$), *unlifted* (the curve of $\varphi$ itself,
+     sine-Gordon only, which measures what the observable hides), and *noise* (sampled $\chi$ plus white noise with
+     the per-window RMS of Ariadne's error), which separates the conditioning of the lift (errors of size $\delta$ in
+     $\chi$ near a vacuum become errors of size $\sqrt{\delta}$ in $\tilde\varphi$) from the tokenizer's
+     structure.
+   - *Coordinates.* $q = (|\operatorname{Re} w| + i|\operatorname{Im} w|)/L$, $w = \operatorname{arccosh}(\Delta/2)$:
+     branch-invariant, because $\Delta$ is complex here and the principal branch otherwise flips between $w$, $-w$
+     and $\bar w$, which reads as a spurious drift of up to $2\pi/L$. Grid $Z = Z_b \cup Z_c$: $Z_b$ = 24 points
+     $i[0.15, 1.6]$ (kinks) and 8 on the arc $|\zeta| = 1/2$ (breathers at rest); $Z_c$ = 32 points geometric in
+     $[0.05, 5]$ (centred on $k = 0$ at $\zeta = 1/2$). Bound states (SC1a analogue): eigenvalues with
+     $\operatorname{Im}\zeta > 0.05$, counted with multiplicity (periodic and antiperiodic), compared sorted by
+     $(-\operatorname{Im}, \operatorname{Re})$ by relative error $|\Delta\zeta|/|\zeta|$; computed on the first
+     row of each probed time block (8 rows per window: the eigenvalue solve dominates the cost). Gaps (SC1b
+     analogue): eigenvalues with $|\operatorname{Im}\zeta| < 0.05$, $\operatorname{Re}\zeta \ge 1/2$, sorted and
+     paired, widths of the first 8 pairs; floor 10 × the median sine-Gordon (pair, mixed) row-to-row drift, as for
+     KdV. SC3s: the summed gap width of single-family rows; SC3d: the KdV drift score on $q$. L2: as for KdV, with
+     complex residuals ($T_p = F(I + R_p)$, $F$ the free transfer). Thresholds unchanged.
+   - *Known in advance from the construction.* The map $\chi$ turns a φ⁴ kink into an exact sine-Gordon kink, so
+     single-family windows of the two theories have the same lifted curve and SC3s cannot pass even for the truth;
+     it is reported, not interpreted. Option B is KdV-specific and is not part of SC4.
+   - *Splits.* Development on the existing kink-theory `pilot` and `codebook` splits (the codebook split was
+     tokenised for L2 training without refitting PatchVQ); final evaluation once on a fresh kink-theory
+     `spectral` split, n = 40 / 40 / 60 per theory, at the existing solver step (the unlifted sine-Gordon curve is
+     conserved to ~10⁻⁷ at $\Delta t = 5\times10^{-3}$ on the pilot).
