@@ -398,3 +398,22 @@ Logged in order, each before the evaluation it affects.
    scored, because at ε = 0 it is not an isospectral baseline after the lift. Drift scores are normalised within
    each family. The static witness stays on the single family (Deviation 6). Thresholds are unchanged. The pilot
    results file of the cloud run of 2026-12-20 still uses the Deviation 6 definitions.
+8. **C2 made concrete (2026-12-21, after a 2-step smoke run on GitHub Actions, run 50783883935, before any C2
+   evaluation data existed; approved by the project owner).** Code: `ariadne_cpu.integrable.c2` (loss, tested in
+   `tests/test_c2_loss.py`), `scripts/c2_finetune.py`, `.github/workflows/finetune-c2.yml`.
+   - *Functionals.* $K = 12$; $f_k(z) = $ mean over the 1,024 patches of an MLP $9 \to 64 \to 12$ (GELU) of each
+     patch latent, i.e. an additive density, as a conserved charge is. Discarded after training.
+   - *Loss.* $\mathcal L = \mathcal L_{\text{rec}} + \alpha\,\overline{\operatorname{Var}_{\text{within}}(f_k) /
+     \operatorname{Var}_{\text{total}}(f_k)} + \beta\,\overline{C_{kl}^2}_{k\ne l}$ over all windows of a batch, with
+     $\mathcal L_{\text{rec}}$ the relative MSE of the context decode and $C$ the correlation matrix of the $f_k$
+     across the batch's windows; $\alpha = \beta = 1$. The gradient is computed exactly in two passes (one window's
+     graph at a time).
+   - *Training.* Trainable: the encoder (tokenizer group) and the encoder context, 4.49 M parameters; the codebook,
+     the stat heads' inputs and both decoders are frozen, so fine-tuned tokens decode with the official decoder.
+     Adam, encoder learning rate $10^{-5}$, heads $10^{-3}$; batch = all windows of 4 trajectories; seed 0;
+     wall-time budget 300 min on one GitHub-hosted runner (measured 5.5 s per window per step, so about 110 steps,
+     an estimate). Data: fresh split `spectral_train`, KdV only (ε = 0), single / pair / mixed = 20 / 20 / 30, of
+     which 6 (random, seed 0) are held out for validation. C2 never sees $E_\varepsilon$, sine-Gordon or φ⁴.
+   - *Evaluated checkpoint.* The last one. Pass criteria (i) and (ii) unchanged, scored with the H3b conservation
+     spectrum of `scripts/integrability_analyse.py` on the existing `eval` (KdV) and `kg_eval` splits re-tokenised
+     with the fine-tuned checkpoint; reconstruction rel-L1 is reported, not scored.
