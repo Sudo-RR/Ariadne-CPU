@@ -235,6 +235,78 @@ reconstruction accuracy. Changes from the pilot: Ariadne's static witness now pa
 0.86) and its L1 dynamic witness at all three ε (pilot 0.79 to 0.88); the pilot had 130 trajectories at solver step
 $5\times10^{-3}$.
 
+## Pilot: SC4 (development only, not confirmatory)
+
+Kink-theory `pilot` split, 52 trajectories (single / pair / mixed = 8 / 8 / 10 per theory), analysed on GitHub
+Actions (run 50699486615, Deviation 7 definitions, analysis 6 min). File:
+`benchmarks/results/spectral/sg_pilot/results.json`. Reported before the evaluation results existed; it changed
+no pilot-fixed item, and the evaluation run had already been dispatched with the same code.
+
+- **Gap floor** $4.5\times10^{-3}$ (Deviation 7).
+- **L1**, all trajectories: Ariadne count correct 55.8 %, eigenvalue error 3.7 %, gap error 43 %; PatchVQ 60.4 %,
+  6.1 %, 43 %. The 128-point sampled truth gets the count right on 99.0 % of sine-Gordon rows but only 60.2 % of φ⁴
+  rows, so the φ⁴ bound-state count is partly *unresolvable at 128²* (Section 4). On sine-Gordon alone, where it is
+  resolvable, Ariadne still fails (66.2 %, 3.7 %). The noise reference (white noise at Ariadne's per-window RMS
+  error) loses almost every bound state (0.1 %), so Ariadne's error is far smoother than white noise of the same size.
+- **L2**: Ariadne $4.7\times10^{-2}$ / $7.0\times10^{-3}$ = 2.02 × / 2.03 × the raw ceiling (just over the bar of 2);
+  PatchVQ 1.17 × / 1.12 ×; untrained 3.6 × / 5.4 ×.
+- **L3**: static witness near chance for every representation, the truth included (0.38), as known from the
+  construction. Dynamic witness on the pair family: truth, sampled truth and Ariadne (L1) 1.000; PatchVQ 0.86;
+  untrained Ariadne 0.08. On L2 curves: raw 1.000, Ariadne 0.63, PatchVQ 0.77, and *untrained Ariadne 0.95*
+  (unexpected; with 8 pair trajectories per theory, CI lower bound 0.81).
+
+## Final evaluation: SC4 sine-Gordon vs φ⁴ (confirmatory, 2026-12-21)
+
+Fresh kink-theory `spectral` split, 280 trajectories (single / pair / mixed = 40 / 40 / 60 per theory), run once on
+GitHub Actions (run 50699501615, 20 shards plus analysis; the analysis took 7.4 min on a runner). Files:
+`benchmarks/results/spectral/sg_eval/{results.json, analyse.log, explorer.html}`; full tables in the report
+(`docs/report/generated/spectral_sg.tex`). Definitions of Deviations 6 and 7; gap floor $5.1\times10^{-3}$.
+Thresholds as frozen; verdicts as computed by `verdicts()` in `scripts/sg_spectral_analyse.py`.
+
+| Row | Ariadne result | Verdict | Predicted |
+|---|---|---|---|
+| SC0 analogue | gate tests pass (Deviation 6); on the evaluated sine-Gordon trajectories the unlifted curve drifts by a median max $\lvert\Delta q\rvert$ of $1.7\times10^{-7}$ (pair); the lift changes $q$ by $8.6\times10^{-6}$ (bound) / $3.5\times10^{-7}$ (continuum) | **pass** | pass |
+| SC1a | count correct 55.3 %, eigenvalue error 3.9 % [3.7, 4.0] | **fail** | — |
+| SC1b | gap error 43 % [42, 45] | **fail** | — |
+| SC2, $Z_b$ | $e = 4.8\times10^{-2}$ = **1.98** × raw ($2.4\times10^{-2}$); below untrained, disjoint CIs | **pass** | **fail** |
+| SC2, $Z_c$ | $e = 7.8\times10^{-3}$ = 2.20 × raw ($3.6\times10^{-3}$); below untrained, disjoint CIs | **fail** | **fail** |
+| SC3s | AUC 0.507 [0.386]; truth 0.458 | **fail** (cannot pass by construction) | — |
+| SC3d (L1), pair | AUC 1.000 [1.000] | **pass** | — |
+| SC3d (L2), pair | AUC 0.679 [0.565] | **fail** | — |
+
+Reported, not scored: the mixed family's dynamic witness, truth 0.972, Ariadne 0.945 (L1) and 0.842 (L2).
+
+**Resolvability of SC1.** The 128-point sampled truth gets the bound-state count right on 98.0 % of sine-Gordon rows
+but on only 61.2 % of φ⁴ rows (gap error 2.3 % vs 22 %), so the φ⁴ half of SC1 is partly *unresolvable at 128²*
+(Section 4). The verdicts above follow `verdicts()`, which pools both theories. On sine-Gordon alone, where both
+quantities are resolvable, Ariadne also fails (count 65.7 %, eigenvalue error 3.6 %, gap error 49 %), so the
+verdicts stand either way.
+
+**Controls.** PatchVQ: L1 60.1 % / 5.9 % / 44 % (fails SC1 like Ariadne), L2 1.14 × / 1.22 × raw (passes SC2 in both
+regions, as predicted for it), SC3d 0.905 [0.837] (L1, pass) and 0.868 (L2, fail). Untrained Ariadne fails SC1, SC2
+and the L1 dynamic witness (0.175). The noise reference (sampled χ plus white noise at Ariadne's per-window RMS
+error) loses nearly every bound state (0.2 %) yet passes the L1 dynamic witness (0.924): φ⁴'s lifted curve drifts
+two orders of magnitude more than sine-Gordon's (median max $\lvert\Delta q\rvert$ $2.3\times10^{-3}$ for
+sine-Gordon pairs after the lift), so on this pair the dynamic witness is a coarse test.
+
+**Unexpected.** (i) SC2 passes in the bound region, against the prediction (Ariadne's Lax operator needs
+$\varphi_t$), by a small margin: 1.98 × raw here, 2.02 × on the pilot. The raw-patch ceiling is itself coarse in this
+system (its L2 error, $2.4\times10^{-2}$, exceeds Ariadne's L1 error, $1.9\times10^{-2}$), because the lift turns
+errors of size $\delta$ near a vacuum into errors of size $\sqrt\delta$. (ii) Untrained Ariadne passes the L2 dynamic
+witness (0.954 [0.904]) while trained Ariadne fails it (0.679); this replicates the pilot (0.95 vs 0.63). Since
+untrained Ariadne's L2 curves are far from the truth (3.3 × / 5.5 × raw), what it detects is that φ⁴ windows change
+in time and sine-Gordon pair windows barely do, not the curve; we have not checked this mechanism. (iii) Ariadne beats
+PatchVQ on the L1 dynamic witness (1.000 vs 0.905), the only witness row in either system where it does.
+
+**Interpretation.** None of the three readings fixed in advance applies cleanly. SC1 fails, SC2 passes only in the
+bound region (narrowly) and fails in the continuum. Read literally, the kink part of the sine-Gordon curve is
+present in Ariadne's patch-local structure to within the 2 × raw bar, but neither the decoded field (SC1) nor the
+tokens (continuum) carry the curve to the pre-registered accuracy. The context-free k-means tokenizer PatchVQ is
+better than Ariadne on L2 (both regions) and the bound-state count, about equal on gaps, and worse on the eigenvalue
+error and the L1 dynamic witness. Integrability is visible through Ariadne's
+decoded fields (L1 dynamic witness) but not through its patch-local curve (L2), and given the noise reference, the L1
+pass says little about the curve itself.
+
 ## Deviations
 
 Logged in order, each before the evaluation it affects.

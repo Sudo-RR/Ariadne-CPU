@@ -371,6 +371,33 @@ curve detects is reconstruction accuracy rather than anything specific to Ariadn
 codebook (option B), which uses Ariadne's 23-bit budget on transfer-matrix features, passes SC2 in the continuum
 ($1.28\times$ raw) but narrowly fails in the bound region ($2.09\times$), and its decoded field fails SC1a (82.6\,\%).
 
+\subsection{Final evaluation, sine-Gordon versus $\phi^4$ (SC4)}
+The sine-Gordon curve comes from the AKNS operator $\partial_x - U(\zeta)$ in the laboratory frame, which needs
+$a = \phi_t + \phi_x$. Tokens see only $\chi$ (Section~\ref{sec:kg}), so the curve is computed on the field lifted
+from $\chi$, $\cos\tilde\phi = 2\chi^2-1$; for $\phi^4$ the lift \emph{defines} the control's sine-Gordon curve. The
+lift loses the sign of $\sin(\phi/2)$, so isolated kinks of the two theories have the same curve (the static witness
+cannot pass, even for the truth), breathers acquire corners (the mixed family is reported, not scored), and the
+dynamic witness is scored on the pair family. Coordinates are $q = (\lvert\operatorname{Re}w\rvert +
+i\lvert\operatorname{Im}w\rvert)/L$, $w = \operatorname{arccosh}(\Delta/2)$, on $32$ values of $\zeta$ in the bound
+region (kinks on $i\mathbb R$, breathers on $\lvert\zeta\rvert = 1/2$) and $32$ on the real line. Fresh split of
+$280$ trajectories, run once; the unlifted sine-Gordon curve drifts by $1.7\times10^{-7}$ on the evaluated pairs.
+
+\input{generated/spectral_sg.tex}
+
+\paragraph{Verdicts (Ariadne).} SC1a fails ($55.3\,\%$ correct counts, eigenvalue error $3.9\,\%$) and SC1b fails
+(gap error $43\,\%$). The $128$-point sampled truth resolves the counts on $98\,\%$ of sine-Gordon rows but only
+$61\,\%$ of $\phi^4$ rows; on sine-Gordon alone Ariadne still fails ($65.7\,\%$). SC2 \emph{passes} in the bound
+region ($1.98\times$ raw; pilot $2.02\times$), against the prediction, and fails in the continuum ($2.20\times$).
+The raw-patch ceiling is coarse here: errors of size $\delta$ in $\chi$ near a vacuum become errors of size
+$\sqrt\delta$ in $\tilde\phi$. The static witness fails for every representation, as constructed. The L1 dynamic
+witness passes (AUC $1.000$) and the L2 one fails ($0.679$). Two controls qualify these passes: the noise reference
+(white noise at Ariadne's error level) also passes the L1 dynamic witness ($0.924$) while losing nearly every bound
+state, and untrained Ariadne passes the L2 dynamic witness ($0.954$), as on the pilot. In this pair of theories the
+dynamic witness therefore detects how much the field changes in time more than it detects the curve. PatchVQ passes SC2 in both
+regions ($1.14\times$, $1.22\times$) and fails SC1 like Ariadne. None of the readings fixed in advance applies
+cleanly: the kink part of the curve is present in the tokens' local structure to within the bar, but neither the
+decoded field nor the continuum carries it to the pre-registered accuracy.
+
 %──────────────────────────────────────────────────────────────────────────────
 \section{Discussion}\label{sec:discussion}
 \input{generated/discussion.tex}

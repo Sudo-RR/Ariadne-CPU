@@ -17,6 +17,8 @@ from pathlib import Path
 NAME = dict(truth="truth", sampled="sampled truth", ariadne="Ariadne", patchvq="PatchVQ", raw="raw patches",
             untrained="untrained Ariadne", specvq="option B", noise="noise reference", unlifted="unlifted")
 
+SG_COL = {"1.0": "SG vs phi4", "mixed": "mixed (not scored)"}
+
 
 def g(x):
     return f"{x:.3g}" if abs(x) >= 1e-3 or x == 0 else f"{x:.2e}"
@@ -45,6 +47,8 @@ def tables(r, tag):
     zero = "0.0" if tag == "kdv" else None
     rows = []
     for rep, d in r["L1"].items():
+        if "all" not in d:                                              # diagnostics such as the SG lift effect
+            continue
         a = d["all"]
         row = [NAME.get(rep, rep), f"{100 * a['count_correct']:.1f}%", ci(a[zk]), ci(a["gap_rel_err"])]
         if zero:
@@ -65,7 +69,7 @@ def tables(r, tag):
         cols = list(next(iter(block.values())).keys())
         rows = [[NAME.get(rep, rep)] + [f"{v[c][0]:.3f} [{v[c][1]:.3f}]" for c in cols] for rep, v in block.items()]
         out.append(emit(f"{title}: AUC [CI lower bound]; pass = AUC $\\ge$ 0.9 and lower bound $>$ 0.5",
-                        ["representation"] + [f"eps = {c}" if tag == "kdv" else c for c in cols], rows))
+                        ["representation"] + [f"eps = {c}" if tag == "kdv" else SG_COL.get(c, c) for c in cols], rows))
     return out
 
 

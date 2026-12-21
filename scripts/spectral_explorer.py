@@ -4,6 +4,9 @@
     python scripts/spectral_explorer.py --root <cache root> --results benchmarks/results/spectral/eval \
         --out benchmarks/results/spectral/eval/explorer.html
 
+With --system kg the same pages are built for sine-Gordon vs phi^4 (SC4): q against the index of the zeta grid
+and eigenvalue worldlines (Im zeta); the real section and the patch assembly are KdV-only (Delta is complex there).
+
 <cache root> has the layout of `.cache/ariadne_cpu` (integrability/ and spectral/<physics key>/curves/), e.g. one or
 more downloaded shard artifacts of the spectral-study workflow. Example trajectories are the first pair and single
 indices present at both eps = 0 and the largest eps. Sections: q(lambda) animated over t (truth and the decoded
@@ -25,6 +28,7 @@ from plotly.offline import get_plotlyjs
 from plotly.subplots import make_subplots
 
 from ariadne_cpu.integrable import probe_store
+from ariadne_cpu.integrable import sg_probe as SG
 from ariadne_cpu.integrable import spectral_probe as S
 from ariadne_cpu.physics import spectral as sp
 
@@ -32,6 +36,10 @@ CHECKPOINT = "upstream/ariadne/weights/ariadne_final.pt"
 L1_REPS = ("truth", "ariadne", "patchvq", "untrained")
 COLOR = dict(ie.REP_COLOR, truth=ie.INK, specvq="#d4a20b")
 NAME = dict(ie.REP_NAME, truth="truth (solver grid)", specvq="option B (spectral codebook)")
+CFG = dict(kdv=dict(x=S.LAM, xlab="λ", lo="KdV (eps = 0)", hi="KdV-BBM (eps = {e:g})", man="manifest_{s}.json"),
+           kg=dict(x=np.arange(SG.Z.size), xlab="index of ζ (0-23 kinks iℝ, 24-31 breather arc, 32-63 continuum ℝ)",
+                   lo="sine-Gordon", hi="φ⁴", man="manifest_kg_{s}.json"))
+SYS = CFG["kdv"]
 
 
 def curves(root, man, split, fam, i, e):
@@ -54,7 +62,7 @@ def pick(root, man, split, fam, e_hi):
 
 def fig_q_movie(C, l2, labels, step=4):
     """Re q (Lyapunov exponent) and Im q L / pi against lambda, one frame per `step` probed rows."""
-    lam = S.LAM
+    lam = SYS["x"]
     n = C[0]["truth_q"].reshape(-1, lam.size).shape[0]
     fig = make_subplots(rows=2, cols=2, shared_xaxes=True, vertical_spacing=0.08, horizontal_spacing=0.06,
                         subplot_titles=[f"{labels[0]}: Re q", f"{labels[1]}: Re q",
@@ -86,11 +94,31 @@ def fig_q_movie(C, l2, labels, step=4):
         dict(label=f"{t[k]:.2f}", method="animate", args=[[str(k)], dict(mode="immediate", frame=dict(duration=0))])
         for k in ks])], updatemenus=[dict(type="buttons", x=0, y=1.12, buttons=[
             dict(label="play", method="animate", args=[None, dict(frame=dict(duration=80), fromcurrent=True)])])])
-    fig.update_xaxes(title_text="λ", row=2)
-    return ie.layout(fig, "q(λ) over time: KdV (left, isospectral) vs the KdV-BBM control (right)", h=720)
+    fig.update_xaxes(title_text=SYS["xlab"], row=2)
+    return ie.layout(fig, f"q over time: {labels[0]} (left, isospectral) vs {labels[1]} (right)", h=720)
+
+
+def fig_worldlines_sg(C, labels):
+    """Eigenvalues zeta with Im zeta > IM_MIN (kinks, breathers) on the first row of each probed block."""
+    fig = make_subplots(rows=1, cols=2, shared_yaxes=True, subplot_titles=labels, horizontal_spacing=0.05)
+    for c, cv in enumerate(C):
+        z = cv["truth_eigs"]
+        t = times(z.shape[0]).reshape(z.shape[0], len(S.ROWS))[:, ::SG.EIG_EVERY].reshape(-1)
+        for rep in L1_REPS:
+            z = cv[f"{rep}_eigs"].reshape(t.size, -1)
+            tt = np.repeat(t, z.shape[1])
+            fig.add_trace(go.Scatter(x=tt, y=z.imag.ravel(), mode="markers", marker=dict(size=4, color=COLOR[rep]),
+                                     customdata=z.real.ravel(), hovertemplate="t %{x:.2f}, Im ζ %{y:.4f}, "
+                                     "Re ζ %{customdata:.4f}", name=NAME[rep], legendgroup=rep, showlegend=(c == 0)),
+                          row=1, col=c + 1)
+        fig.update_xaxes(title_text="t", row=1, col=c + 1)
+    fig.update_yaxes(title_text="Im ζ (bound eigenvalues)", row=1, col=1)
+    return ie.layout(fig, "Spectral worldlines: discrete eigenvalues of the sine-Gordon Lax operator", h=460)
 
 
 def fig_worldlines(C, labels):
+    if SYS is CFG["kg"]:
+        return fig_worldlines_sg(C, labels)
     fig = make_subplots(rows=1, cols=2, shared_yaxes=True, subplot_titles=labels, horizontal_spacing=0.05)
     for c, cv in enumerate(C):
         n = cv["truth_kappas"].reshape(-1, S.K_MAX).shape[0]
@@ -171,6 +199,13 @@ def decoded_row(root, man, split, fam, i, e, win, row):
 
 def verdict_table(res):
     v = res["verdicts"]
+    if "SC4_1a" in v:
+        rows = [("SC4 L1 bound states", v["SC4_1a"]), ("SC4 L1 gaps", v["SC4_1b"]),
+                ("SC4 L2 bound region", v["SC4_2_e_q_bound"]), ("SC4 L2 continuum", v["SC4_2_e_q_cont"])]
+        rows += [(w, v[w]["ariadne"]) for w in ("SC4_3s", "SC4_3d_L1", "SC4_3d_L2") if "ariadne" in v[w]]
+        body = "".join(f"<tr><td style='text-align:left'>{html.escape(k)}</td><td>{'pass' if ok else 'fail'}</td>"
+                       "</tr>" for k, ok in rows)
+        return f"<table><tr><th style='text-align:left'>criterion</th><th>Ariadne</th></tr>{body}</table>"
     rows = [("SC1a (L1 soliton part)", v["SC1a"]), ("SC1b (L1 fine structure)", v["SC1b"]),
             ("SC2 bound region", v["SC2_e_q_bound"]), ("SC2 continuum", v["SC2_e_q_cont"])]
     for w in ("SC3s", "SC3d_L1", "SC3d_L2"):
@@ -186,14 +221,17 @@ def main():
     ap.add_argument("--root", required=True)
     ap.add_argument("--results", required=True)
     ap.add_argument("--split", default="spectral")
+    ap.add_argument("--system", choices=("kdv", "kg"), default="kdv")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    global SYS
+    SYS = CFG[a.system]
     root, rdir = Path(a.root), Path(a.results)
     res = json.loads((rdir / "results.json").read_text())
-    man = json.loads((root / "integrability" / f"manifest_{a.split}.json").read_text())
+    man = json.loads((root / "integrability" / SYS["man"].format(s=a.split)).read_text())
     e_hi = float(man["eps"][-1])
     l2q = dict(np.load(rdir / "l2_q.npz")) if (rdir / "l2_q.npz").is_file() else {}
-    labels = ["KdV (eps = 0)", f"KdV-BBM (eps = {e_hi:g})"]
+    labels = [SYS["lo"], SYS["hi"].format(e=e_hi)]
     figs = []
     for fam in ("pair", "single"):
         i = pick(root, man, a.split, fam, e_hi)
@@ -204,6 +242,8 @@ def main():
                      f"{fam} trajectory {i}. Solid: L1 (curve of the decoded field); dotted: L2 (patch-local MLP "
                      "composed exactly). Re q > 0 marks bound states and gaps; Im q L / π counts the band."))
         figs.append(("worldlines", fig_worldlines(C, labels), ""))
+    if a.system == "kg":
+        return write(a, res, figs, labels)
     # Real section and assembly: first probed row of the pair example (sampled field and the decoded Ariadne field).
     i = pick(root, man, a.split, "pair", e_hi)
     rows = []
@@ -218,17 +258,22 @@ def main():
     figs.append(("assembly", fig_assembly(rows[0], [-float(kap[0]) ** 2, -float(np.nanmin(kap)) ** 2, 1.0]),
                  "KdV row. The decoded Ariadne factors are those of the decoded field (L1), not of the L2 MLP, whose "
                  "per-patch outputs are not stored."))
+    write(a, res, figs, labels)
+
+
+def write(a, res, figs, labels):
     parts = []
     for k, (_n, fig, note) in enumerate(figs):
         div = fig.to_html(full_html=False, include_plotlyjs=False, div_id=f"fig{k}",
                           config=dict(displaylogo=False, responsive=True))
         parts.append(f"<section>{div}<p class='note'>{html.escape(note)}</p></section>")
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<title>Ariadne and the KdV spectral curve - explorer ({html.escape(a.split)})</title>
+<title>Ariadne and the spectral curve - explorer ({html.escape(a.system)}, {html.escape(a.split)})</title>
 <script>{get_plotlyjs()}</script><style>{ie.CSS}</style></head><body><main>
 <h1>Is the classical spectral curve encoded in Ariadne's tokens?</h1>
-<p>Pre-registered study (docs/curve_hypothesis.md), split <b>{html.escape(a.split)}</b>. KdV (eps = 0) against the
-KdV-BBM controls. Light mode only. Tokens and decoded fields derive from CC BY-NC 4.0 weights (non-commercial use).</p>
+<p>Pre-registered study (docs/curve_hypothesis.md), split <b>{html.escape(a.split)}</b>.
+{html.escape(labels[0])} against {html.escape(labels[1])}. Light mode only.
+Tokens and decoded fields derive from CC BY-NC 4.0 weights (non-commercial use).</p>
 <section><h2>Pre-registered verdicts (Ariadne)</h2>{verdict_table(res)}</section>
 {''.join(parts)}
 </main></body></html>"""
