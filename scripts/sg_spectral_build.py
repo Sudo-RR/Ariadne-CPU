@@ -131,7 +131,11 @@ def _l2_one(args):
     R = R.reshape(nw, n_blocks, 4, 32, len(P.Z), 2, 2).transpose(0, 1, 3, 2, 4, 5, 6)
     vq = controls.PatchVQ.load(ROOT / f"patchvq_{man['physics_key']}.npz")
     toks = {k: probe_store.load_tokens(v["dir"], split, fam, i, e) for k, v in man["tokenizers"].items()}
-    raw, pq, ids = [], [], []
+    lat = None
+    if probe_store.latent_path(man["tokenizers"]["official"]["dir"], split, fam, i, e).is_file():   # --latents
+        lat = {t: probe_store.load_latents(man["tokenizers"][t]["dir"], split, fam, i, e)["zpre"]
+               for t in ("official", "untrained")}
+    raw, pq, ids, zp = [], [], [], []
     for k in range(nw):
         y = norm.forward(f["u"][:, k * P.W:(k + 1) * P.W].astype(np.float64))
         Pp = controls.raw_patches(y)
@@ -141,7 +145,10 @@ def _l2_one(args):
         pq.append(Q[leaves])
         ids.append(np.stack([np.stack([toks[t]["morph"][k][leaves], toks[t]["amp"][k][leaves]], -1)
                              for t in ("official", "untrained")], 1))
-    return dict(R=R.reshape(-1, 4, len(P.Z), 2, 2), raw=np.concatenate(raw).astype(np.float32),
+        if lat is not None:
+            zp.append(np.stack([lat[t][k][leaves] for t in ("official", "untrained")], 1))
+    extra = dict(zpre=np.concatenate(zp).astype(np.float32)) if lat is not None else {}
+    return dict(**extra, R=R.reshape(-1, 4, len(P.Z), 2, 2), raw=np.concatenate(raw).astype(np.float32),
                 patchvq=np.concatenate(pq).astype(np.float32), ids=np.concatenate(ids).astype(np.int16),
                 eps=np.full(nw * n_blocks * 32, e, np.float32))
 

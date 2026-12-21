@@ -116,7 +116,11 @@ def eval_features(man, split, fam, i, e, rep, F, norm, vq):
     nw = f["u"].shape[1] // P.W
     leaves = (np.arange(32)[None, :] * 32 + P.BLOCKS[:, None])
     out = []
-    if rep in ("ariadne", "untrained"):
+    if rep.endswith("_zpre"):
+        key = "official" if rep.startswith("ariadne") else "untrained"
+        z = probe_store.load_latents(man["tokenizers"][key]["dir"], split, fam, i, e)["zpre"]
+        out = [z[k][leaves] for k in range(nw)]
+    elif rep in ("ariadne", "untrained"):
         key = "official" if rep == "ariadne" else "untrained"
         t = probe_store.load_tokens(man["tokenizers"][key]["dir"], split, fam, i, e)
         for k in range(nw):
@@ -140,7 +144,7 @@ def l2_run(man_tr, man_ev, split_tr, split_ev, C, width, epochs, log):
     vq = controls.PatchVQ.load(ROOT / f"patchvq_{man_ev['physics_key']}.npz")
     q_hat, info = {}, {}
     n_out = int(np.prod(shp))
-    for rep in L2_REPS:
+    for rep in SA.reps_of(D):
         t0 = time.perf_counter()
         X = F.from_l2(D, rep)
         log(f"[L2] {rep}: train {X.shape} -> {Y.shape}")
@@ -160,7 +164,7 @@ def l2_run(man_tr, man_ev, split_tr, split_ev, C, width, epochs, log):
 
 def l2_metrics(C, q_hat):
     out = {}
-    for rep in L2_REPS:
+    for rep in sorted({r for r, _ in q_hat}):
         r = {}
         for e in list(EPS) + ["all"]:
             qb, qc = [], []

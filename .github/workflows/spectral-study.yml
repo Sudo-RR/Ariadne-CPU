@@ -15,6 +15,7 @@ on:
       shards: {description: "parallel jobs for the evaluated split (<= 20)", default: "16"}
       analyse: {description: "run the analysis after the build", type: boolean, default: true}
       out: {description: "results folder name under benchmarks/results/spectral/", default: eval}
+      latents: {description: "also store Ariadne's encoder states and score LA3 (docs/latent_hypothesis.md)", type: boolean, default: false}
 
 permissions:
   contents: read
@@ -70,7 +71,7 @@ jobs:
         with: {name: patchvq, path: .cache/ariadne_cpu}
       - run: |
           python -u scripts/integrability_build.py --system ${{ inputs.system }} --split codebook --n "$CODEBOOK_N" \
-            --threads "$(nproc)" --procs "$(nproc)"
+            --threads "$(nproc)" --procs "$(nproc)" ${{ inputs.latents && '--latents' || '' }}
       - run: python -u ${{ needs.setup.outputs.build }} --split codebook --stage l2data --procs "$(nproc)"
       - if: inputs.system == 'kdv'
         name: Fit the option-B spectral codebook (as spectral_analyse.option_b would)
@@ -113,7 +114,8 @@ jobs:
       - name: Fields and tokens
         run: |
           python -u scripts/integrability_build.py --system ${{ inputs.system }} --split ${{ inputs.split }} \
-            --n "${{ inputs.n }}" --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)" --procs "$(nproc)"
+            --n "${{ inputs.n }}" --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)" --procs "$(nproc)" \
+            ${{ inputs.latents && '--latents' || '' }}
       - name: Decode
         run: |
           python -u ${{ needs.setup.outputs.build }} --split ${{ inputs.split }} --stage decode \
@@ -149,6 +151,9 @@ jobs:
           extra=""; [ "${{ inputs.system }}" = kdv ] && extra="--procs $(nproc)"
           python -u ${{ needs.setup.outputs.analyse }} --split ${{ inputs.split }} --train codebook \
             --out "benchmarks/results/spectral/${{ inputs.out }}" --threads "$(nproc)" $extra 2>&1 | tee analyse_stdout.log
+          if [ "${{ inputs.latents }}" = true ]; then
+            python -u scripts/latent_analyse.py --la3 "benchmarks/results/spectral/${{ inputs.out }}" 2>&1 | tee -a analyse_stdout.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

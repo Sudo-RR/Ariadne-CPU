@@ -134,6 +134,8 @@ class Feat:
         return np.concatenate(out).astype(np.float32)
 
     def from_l2(self, D, rep):
+        if rep.endswith("_zpre"):
+            return D["zpre"][:, 0 if rep.startswith("ariadne") else 1].astype(np.float32)
         if rep in ("raw", "patchvq"):
             return D[rep].astype(np.float32)
         t = 0 if rep == "ariadne" else 1
@@ -199,7 +201,11 @@ def eval_features(man, split, fam, i, e, rep, F, norm, vq):
     nw = f["u"].shape[1] // S.W
     leaves = (np.arange(32)[None, :] * 32 + S.BLOCKS[:, None])           # (8, 32)
     out = []
-    if rep in ("ariadne", "untrained"):
+    if rep.endswith("_zpre"):
+        key = "official" if rep.startswith("ariadne") else "untrained"
+        z = probe_store.load_latents(man["tokenizers"][key]["dir"], split, fam, i, e)["zpre"]
+        out = [z[k][leaves] for k in range(nw)]
+    elif rep in ("ariadne", "untrained"):
         key = "official" if rep == "ariadne" else "untrained"
         t = probe_store.load_tokens(man["tokenizers"][key]["dir"], split, fam, i, e)
         for k in range(nw):
@@ -212,6 +218,11 @@ def eval_features(man, split, fam, i, e, rep, F, norm, vq):
     return np.stack(out)
 
 
+def reps_of(D):
+    """L2_REPS, plus Ariadne's and untrained Ariadne's encoder state zpre when the l2 data carry it (LA3)."""
+    return L2_REPS + (("ariadne_zpre", "untrained_zpre") if "zpre" in D else ())
+
+
 def l2_run(man_tr, man_ev, split_tr, split_ev, C, width, epochs, log):
     from ariadne_cpu.integrable import controls
     from ariadne_cpu.normalise import from_dict
@@ -221,7 +232,7 @@ def l2_run(man_tr, man_ev, split_tr, split_ev, C, width, epochs, log):
     norm = from_dict(man_ev["normalisation"])
     vq = controls.PatchVQ.load(ROOT / f"patchvq_{man_ev['physics_key']}.npz")
     q_hat, info = {}, {}
-    for rep in L2_REPS:
+    for rep in reps_of(D):
         t0 = time.perf_counter()
         X = F.from_l2(D, rep)
         log(f"[L2] {rep}: train {X.shape} -> {Y.shape}")
@@ -241,7 +252,7 @@ def l2_run(man_tr, man_ev, split_tr, split_ev, C, width, epochs, log):
 
 def l2_metrics(C, q_hat, eps_list):
     out = {}
-    for rep in L2_REPS + ("specvq",):
+    for rep in sorted({r for r, _ in q_hat}):
         r = {}
         for e in list(eps_list) + ["all"]:
             qb, qc = [], []

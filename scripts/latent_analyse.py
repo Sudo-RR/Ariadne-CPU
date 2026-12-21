@@ -3,6 +3,7 @@
 split, built with `integrability_build.py --system kg --split eval --latents`. GitHub Actions only (latent-probe.yml).
 
     python scripts/latent_analyse.py --system kg --split eval --out benchmarks/results/latent/kg
+    python scripts/latent_analyse.py --la3 benchmarks/results/spectral/eval_latents      # after spectral-study.yml
 
 LA1: blind conservation spectrum (as H3b, d = 10): held-out lambda of the key direction, sine-Gordon vs phi^4.
 LA2: kink velocity from one core patch (as H1): 5-fold kNN R^2, folds stratified by velocity.
@@ -134,6 +135,21 @@ def verdicts(l1, l2, eps_list):
     return v
 
 
+def la3(results_dir):
+    """LA3 verdicts from a spectral_analyse / sg_spectral_analyse results.json that includes the zpre reps (SC2 rule:
+    zpre <= 2 x raw and below untrained zpre with disjoint CIs, per region)."""
+    import spectral_analyse as SA
+    p = Path(results_dir) / "results.json"
+    L2 = json.loads(p.read_text())["L2"]
+    v = {}
+    for reg in ("e_q_bound", "e_q_cont"):
+        A, Rw, U = (L2[r]["all"][reg] for r in ("ariadne_zpre", "raw", "untrained_zpre"))
+        v[f"LA3_{reg}"] = dict(pass_=bool(A[0] <= 2 * Rw[0] and SA._disjoint_below(A, U)), ratio_to_raw=A[0] / Rw[0],
+                               zpre=A, raw=Rw, untrained_zpre=U, token_z=L2["ariadne"]["all"][reg])
+    (p.parent / "latent_la3.json").write_text(json.dumps(v, indent=1))
+    print(json.dumps(v, indent=1), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--system", default="kg")
@@ -143,8 +159,11 @@ def main():
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--d", type=int, default=10)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
+    ap.add_argument("--la3", help="score LA3 from this spectral results folder instead")
     a = ap.parse_args()
+    if a.la3:
+        return la3(a.la3)
     root = Path(a.root)
     prefix = "" if a.system == "kdv" else f"{a.system}_"
     man = json.loads((root / f"manifest_{prefix}{a.split}.json").read_text())
