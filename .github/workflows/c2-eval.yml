@@ -95,7 +95,7 @@ jobs:
           set -o pipefail
           sha256sum "$CKPT"
           python -u scripts/integrability_analyse.py --system ${{ inputs.system }} --split eval \
-            --checkpoint "$CKPT" --allow-unknown-checkpoint --threads "$(nproc)" \
+            --checkpoint "$CKPT" --allow-unknown-checkpoint --threads "$(nproc)" --d 10 \
             --out "benchmarks/results/integrability/c2_${{ inputs.system }}" 2>&1 | tee analyse_stdout.log
       - uses: actions/upload-artifact@v4
         if: always()
