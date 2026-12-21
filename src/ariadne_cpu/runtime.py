@@ -119,21 +119,33 @@ class Tokenizer:
         return cls(model, digest, threads, precision)
 
     # ── encode ──────────────────────────────────────────────────────────────
-    def encode(self, field, normalisation=None, units: str = "", axes=("axis0", "axis1")) -> Encoded:
-        """field (128, 128) physical values -> Encoded tokens + header.
-        normalisation: Identity() (default) or Affine."""
+    def _tokens(self, field, norm) -> dict:
         field = validate_field(field)
-        norm = normalisation if normalisation is not None else Identity()
         y = norm.forward(field)
         if not np.isfinite(y).all():
             raise ValueError("normalised field is not finite")
         ymax = float(np.abs(y).max())
         if ymax > Y_WARN:
             warnings.warn(f"normalised |y| reaches {ymax:.3g} (> {Y_WARN}): beyond the grid2d training range, the "
-                          "amplitude code may saturate; consider an Affine normalisation", stacklevel=2)
+                          "amplitude code may saturate; consider an Affine normalisation", stacklevel=3)
         b = geometry.encode_batch(y)
         with torch.no_grad(), precision_mode(self.precision, CPU):
-            tk = self.model.tokens(b, use_ctx=(self.model.phase == "B"), grad=False)
+            return self.model.tokens(b, use_ctx=(self.model.phase == "B"), grad=False)
+
+    def encode_states(self, field, normalisation=None) -> dict:
+        """Research access to the encoder: the token ids of encode() plus the continuous states of the same model call,
+        per leaf in token order: zpre (L, 9) the encoder head output before quantisation, fc (L, 130) the patch
+        features after the encoder context. -> dict(morph, amp, zpre, fc) of numpy arrays."""
+        tk = self._tokens(field, normalisation if normalisation is not None else Identity())
+        return dict(morph=tk["morph_idx"].to(torch.int64).numpy().copy(),
+                    amp=tk["amp_idx"].to(torch.int64).numpy().copy(),
+                    zpre=tk["zpre"].float().numpy().copy(), fc=tk["fc"].float().numpy().copy())
+
+    def encode(self, field, normalisation=None, units: str = "", axes=("axis0", "axis1")) -> Encoded:
+        """field (128, 128) physical values -> Encoded tokens + header.
+        normalisation: Identity() (default) or Affine."""
+        norm = normalisation if normalisation is not None else Identity()
+        tk = self._tokens(field, norm)
         morph = tk["morph_idx"].to(torch.int64).numpy().copy()
         amp = tk["amp_idx"].to(torch.int64).numpy().copy()
         header = dict(

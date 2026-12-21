@@ -61,6 +61,8 @@ def main():
     ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
     ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
+    ap.add_argument("--latents", action="store_true",
+                    help="also store encoder states (zpre, fc mean; full fc for single windows) with the tokens")
     ap.add_argument("--allow-unknown-checkpoint", action="store_true",
                     help="encode with a checkpoint other than the official one (e.g. the C2 fine-tune)")
     ap.add_argument("--threads", type=int, default=12)
@@ -107,7 +109,8 @@ def main():
             tokdir = probe_store.token_dir(root, codec.checkpoint_sha256, norm, sysarg)
             t1 = time.perf_counter()
             for k, (_, fam, i, e) in enumerate(todo, 1):
-                probe_store.build_tokens(root, tokdir, codec, norm, a.split, fam, i, e, sysarg)
+                lat = ("full" if fam == "single" else "mean") if a.latents else None
+                probe_store.build_tokens(root, tokdir, codec, norm, a.split, fam, i, e, sysarg, latents=lat)
                 if k % 25 == 0 or k == len(todo):
                     print(f"[tokens:{tname}] {k}/{len(todo)}  {time.perf_counter() - t1:.0f} s", flush=True)
             manifest["tokenizers"][tname] = dict(dir=str(tokdir), checkpoint_sha256=codec.checkpoint_sha256)

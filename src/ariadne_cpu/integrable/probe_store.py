@@ -94,21 +94,45 @@ def load_field(root, split, family, index, eps, system=None) -> dict:
     return out
 
 
-def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=None) -> Path:
+def latent_path(tokdir, split, family, index, eps) -> Path:
+    return Path(tokdir) / "latents" / split / name(family, index, eps)
+
+
+def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=None, latents=None) -> Path:
+    """latents: None, 'mean' or 'full' -- also store the encoder states of the same model call (latent_path):
+    zpre (n, 1024, 9) float32 and fc_mean (n, 130) float32, plus fc (n, 1024, 130) float16 for 'full'."""
     p = Path(tokdir) / split / name(family, index, eps)
-    if p.is_file():
+    lp = latent_path(tokdir, split, family, index, eps)
+    if p.is_file() and (latents is None or lp.is_file()):
         return p
     f = load_field(root, split, family, index, eps, system)
     n = f["u"].shape[1] // W
     out = {k: np.zeros((n, 1024), np.int16) for k in ("morph", "amp", "cf_morph", "cf_amp")}
+    lat = {}
     for k in range(n):
-        e = codec.encode(np.ascontiguousarray(f["u"][:, k * W:(k + 1) * W]), normalisation=norm, axes=("x", "t"))
-        out["morph"][k], out["amp"][k] = e.morph, e.amp
+        w = np.ascontiguousarray(f["u"][:, k * W:(k + 1) * W])
+        if latents:
+            st = codec.encode_states(w, normalisation=norm)
+            out["morph"][k], out["amp"][k] = st["morph"], st["amp"]
+            lat.setdefault("zpre", []).append(st["zpre"])
+            lat.setdefault("fc_mean", []).append(st["fc"].mean(0))
+            if latents == "full":
+                lat.setdefault("fc", []).append(st["fc"].astype(np.float16))
+        else:
+            e = codec.encode(w, normalisation=norm, axes=("x", "t"))
+            out["morph"][k], out["amp"][k] = e.morph, e.amp
         if f["cf_valid"][k]:
             e = codec.encode(np.ascontiguousarray(f["cf"][k]), normalisation=norm, axes=("x", "t"))
             out["cf_morph"][k], out["cf_amp"][k] = e.morph, e.amp
     _atomic_savez(p, **out)
+    if latents:
+        _atomic_savez(lp, **{k: np.stack(v) for k, v in lat.items()})
     return p
+
+
+def load_latents(tokdir, split, family, index, eps) -> dict:
+    with np.load(latent_path(tokdir, split, family, index, eps)) as z:
+        return {k: z[k].astype(np.float32) for k in z.files}
 
 
 def load_tokens(tokdir, split, family, index, eps) -> dict:

@@ -1,0 +1,93 @@
+name: Latent probe LA1/LA2 (CPU, sharded)
+
+# Manual only. docs/latent_hypothesis.md, rows LA1 (conservation spectrum) and LA2 (kink velocity) on the kink-theory
+# eval split: tokens AND Ariadne's continuous encoder states (zpre, fc) of the official checkpoint and the untrained
+# control, regenerated from seeded code, then scripts/latent_analyse.py. LA3 runs in spectral-study.yml (latents: true).
+on:
+  workflow_dispatch:
+    inputs:
+      n: {description: "trajectories per family: single,pair,mixed", default: "40,40,60"}
+      shards: {description: "parallel jobs (<= 16)", default: "8"}
+
+permissions:
+  contents: read
+
+env:
+  CKPT_SHA256: 6d3738e7af2680d270db579d7ece4c09bf9b7351f23c75abdbd13820fa2348bd
+  UPSTREAM_COMMIT: a982ee125cff0cd341e9638f27ab65c837f6e191
+  CODEBOOK_N: "10,10,20"
+  OMP_NUM_THREADS: "1"
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - id: s
+        run: |
+          n="${{ inputs.shards }}"
+          [ "$n" -ge 1 ] && [ "$n" -le 16 ] || { echo "shards must be 1..16"; exit 1; }
+          echo "shards=$(python3 -c "import json; print(json.dumps(list(range($n))))")" >> "$GITHUB_OUTPUT"
+
+  patchvq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+        with: {checkpoint: "false"}
+      - run: |
+          python -u scripts/integrability_build.py --system kg --split codebook --n "$CODEBOOK_N" --no-tokens \
+            --procs "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu/, retention-days: 2}
+
+  shard:
+    needs: [setup, patchvq]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ${{ fromJSON(needs.setup.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+      - uses: actions/download-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu}
+      - name: Fields, tokens and encoder states
+        run: |
+          python -u scripts/integrability_build.py --system kg --split eval --n "${{ inputs.n }}" --latents \
+            --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)" --procs "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.k }}
+          retention-days: 2
+          path: |
+            .cache/ariadne_cpu/
+            !.cache/ariadne_cpu/integrability/fields_*/codebook/**
+            !.cache/ariadne_cpu/integrability/fine_*/codebook/**
+
+  analyse:
+    needs: [shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+      - uses: actions/download-artifact@v4
+        with: {pattern: "*", path: .cache/ariadne_cpu, merge-multiple: true}
+      - name: Analyse
+        run: |
+          set -o pipefail
+          python -u scripts/latent_analyse.py --system kg --split eval --threads "$(nproc)" --d 10 \
+            --out benchmarks/results/latent/kg 2>&1 | tee analyse_stdout.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-latent-kg
+          retention-days: 30
+          path: |
+            benchmarks/results/latent/kg
+            analyse_stdout.log
