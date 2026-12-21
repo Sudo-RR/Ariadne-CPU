@@ -408,8 +408,9 @@ Logged in order, each before the evaluation it affects.
      $\mathcal L_{\text{rec}}$ the relative MSE of the context decode and $C$ the correlation matrix of the $f_k$
      across the batch's windows; $\alpha = \beta = 1$. The gradient is computed exactly in two passes (one window's
      graph at a time).
-   - *Training.* Trainable: the encoder (tokenizer group) and the encoder context, 4.49 M parameters; the codebook,
-     the stat heads' inputs and both decoders are frozen, so fine-tuned tokens decode with the official decoder.
+   - *Training.* Trainable: the encoder (tokenizer group, including its two stat heads) and the encoder context,
+     4.49 M parameters; the codebook and both decoders are frozen, so fine-tuned tokens decode with the official
+     decoder.
      Adam, encoder learning rate $10^{-5}$, heads $10^{-3}$; batch = all windows of 4 trajectories; seed 0;
      wall-time budget 300 min on one GitHub-hosted runner (measured 5.5 s per window per step, so about 110 steps,
      an estimate). Data: fresh split `spectral_train`, KdV only (ε = 0), single / pair / mixed = 20 / 20 / 30, of
