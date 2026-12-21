@@ -38,11 +38,11 @@ def jobs(split, counts, eps_list):
     return [(split, f, i, e) for f, n in zip(FAMS, counts, strict=True) for i in range(n) for e in eps_list]
 
 
-def tokenizers(names, checkpoint, threads):
+def tokenizers(names, checkpoint, threads, allow_unknown=False):
     from ariadne_cpu.runtime import Tokenizer
     for n in names:
         if n == "official":
-            yield n, Tokenizer.from_checkpoint(checkpoint, threads=threads)
+            yield n, Tokenizer.from_checkpoint(checkpoint, threads=threads, allow_unknown_checkpoint=allow_unknown)
         elif n == "untrained":
             yield n, controls.untrained_tokenizer(checkpoint, seed=0, threads=threads)
         else:
@@ -61,6 +61,8 @@ def main():
     ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
     ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
+    ap.add_argument("--allow-unknown-checkpoint", action="store_true",
+                    help="encode with a checkpoint other than the official one (e.g. the C2 fine-tune)")
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--procs", type=int, default=10)
     ap.add_argument("--shard", default=None, help="k/n: build only every n-th (family, index, eps) from k (CI matrix)")
@@ -101,7 +103,7 @@ def main():
         print(f"[patchvq] fitted on {len(fields)} windows in {timing['patchvq_fit_s']:.0f} s", flush=True)
 
     if not a.no_tokens:
-        for tname, codec in tokenizers(a.tokenizers.split(","), a.checkpoint, a.threads):
+        for tname, codec in tokenizers(a.tokenizers.split(","), a.checkpoint, a.threads, a.allow_unknown_checkpoint):
             tokdir = probe_store.token_dir(root, codec.checkpoint_sha256, norm, sysarg)
             t1 = time.perf_counter()
             for k, (_, fam, i, e) in enumerate(todo, 1):

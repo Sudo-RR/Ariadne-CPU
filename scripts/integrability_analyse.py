@@ -42,7 +42,7 @@ BG_LEVEL = 0.01          # background patches: within BG_LEVEL of a vacuum every
 class Reps:
     """Per-window representations, computed from stored fields and tokens."""
 
-    def __init__(self, root, manifest, checkpoint, threads):
+    def __init__(self, root, manifest, checkpoint, threads, allow_unknown=False):
         from ariadne_cpu.runtime import Tokenizer
         self.system = manifest.get("system", "kdv")
         self.S = SYSTEMS[self.system]
@@ -51,7 +51,8 @@ class Reps:
         self.norm = from_dict(manifest["normalisation"])
         self.dirs = {k: v["dir"] for k, v in manifest["tokenizers"].items()}
         self.vq = controls.PatchVQ.load(self.root / f"patchvq_{probe_store.physics_key(self.sysarg)}.npz")
-        self.codecs = dict(ariadne=Tokenizer.from_checkpoint(checkpoint, threads=threads),
+        self.codecs = dict(ariadne=Tokenizer.from_checkpoint(checkpoint, threads=threads,
+                                                             allow_unknown_checkpoint=allow_unknown),
                            untrained=controls.untrained_tokenizer(checkpoint, seed=0, threads=threads))
 
     def z(self, rep, m, a):
@@ -409,6 +410,8 @@ def main():
     ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
     ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
+    ap.add_argument("--allow-unknown-checkpoint", action="store_true",
+                    help="'ariadne' = a checkpoint other than the official one (e.g. the C2 fine-tune)")
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--d", type=int, default=12, help="components in the conservation spectra")
     ap.add_argument("--out", required=True)
@@ -417,7 +420,7 @@ def main():
     ap_sys = a.system
     prefix = "" if ap_sys == "kdv" else f"{ap_sys}_"
     man = json.loads((root / f"manifest_{prefix}{a.split}.json").read_text())
-    R = Reps(root, man, a.checkpoint, a.threads)
+    R = Reps(root, man, a.checkpoint, a.threads, a.allow_unknown_checkpoint)
     eps_list = man["eps"]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

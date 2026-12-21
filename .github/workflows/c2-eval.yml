@@ -1,0 +1,107 @@
+name: C2 evaluation (CPU, sharded)
+
+# Manual only. Scores modification C2 (docs/curve_hypothesis.md, Section 6 and Deviation 8): the H1-H3 analysis of
+# scripts/integrability_analyse.py on the existing `eval` split of one system, with 'ariadne' = the fine-tuned C2
+# checkpoint (artifact c2-finetune of a finetune-c2.yml run). Fields and tokens are regenerated from seeded code. The
+# checkpoint derives from the CC BY-NC 4.0 weights and is never uploaded by this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      train_run: {description: "run id of the finetune-c2.yml run holding the c2-finetune artifact", default: "50793869425"}
+      system: {description: "kdv (criterion i) or kg (criterion ii)", type: choice, options: [kdv, kg], default: kdv}
+      n: {description: "trajectories per family: single,pair,mixed", default: "40,40,60"}
+      shards: {description: "parallel jobs (<= 16)", default: "12"}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CODEBOOK_N: "10,10,20"
+  OMP_NUM_THREADS: "1"
+  CKPT: c2_out/c2_checkpoint.pt
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - id: s
+        run: |
+          n="${{ inputs.shards }}"
+          [ "$n" -ge 1 ] && [ "$n" -le 16 ] || { echo "shards must be 1..16"; exit 1; }
+          echo "shards=$(python3 -c "import json; print(json.dumps(list(range($n))))")" >> "$GITHUB_OUTPUT"
+
+  # Codebook-split fields and the PatchVQ control fit (physics only), as in spectral-study.yml.
+  patchvq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+        with: {checkpoint: "false"}
+      - run: |
+          python -u scripts/integrability_build.py --system ${{ inputs.system }} --split codebook --n "$CODEBOOK_N" \
+            --no-tokens --procs "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu/, retention-days: 2}
+
+  # Fields and tokens (C2 as 'official', untrained control) of one shard of the eval split.
+  shard:
+    needs: [setup, patchvq]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ${{ fromJSON(needs.setup.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+        with: {checkpoint: "false"}
+      - uses: actions/download-artifact@v4
+        with: {name: c2-finetune, run-id: "${{ inputs.train_run }}", github-token: "${{ github.token }}", path: .}
+      - uses: actions/download-artifact@v4
+        with: {name: patchvq, path: .cache/ariadne_cpu}
+      - name: Fields and tokens
+        run: |
+          python -u scripts/integrability_build.py --system ${{ inputs.system }} --split eval --n "${{ inputs.n }}" \
+            --shard "${{ matrix.k }}/${{ inputs.shards }}" --checkpoint "$CKPT" --allow-unknown-checkpoint \
+            --threads "$(nproc)" --procs "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.k }}
+          retention-days: 2
+          path: |
+            .cache/ariadne_cpu/
+            !.cache/ariadne_cpu/integrability/fields_*/codebook/**
+            !.cache/ariadne_cpu/integrability/fine_*/codebook/**
+
+  analyse:
+    needs: [shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+        with: {checkpoint: "false"}
+      - uses: actions/download-artifact@v4
+        with: {name: c2-finetune, run-id: "${{ inputs.train_run }}", github-token: "${{ github.token }}", path: .}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "*", path: .cache/ariadne_cpu, merge-multiple: true}
+      - name: Analyse
+        run: |
+          set -o pipefail
+          sha256sum "$CKPT"
+          python -u scripts/integrability_analyse.py --system ${{ inputs.system }} --split eval \
+            --checkpoint "$CKPT" --allow-unknown-checkpoint --threads "$(nproc)" \
+            --out "benchmarks/results/integrability/c2_${{ inputs.system }}" 2>&1 | tee analyse_stdout.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-c2-${{ inputs.system }}
+          retention-days: 30
+          path: |
+            benchmarks/results/integrability/c2_${{ inputs.system }}
+            analyse_stdout.log
