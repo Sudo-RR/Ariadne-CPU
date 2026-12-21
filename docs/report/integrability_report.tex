@@ -398,6 +398,21 @@ regions ($1.14\times$, $1.22\times$) and fails SC1 like Ariadne. None of the rea
 cleanly: the kink part of the curve is present in the tokens' local structure to within the bar, but neither the
 decoded field nor the continuum carries it to the pre-registered accuracy.
 
+\subsection{Modification C2: a self-supervised conservation loss}
+C2 fine-tunes Ariadne's encoder and encoder context (codebook and decoders frozen) on fresh KdV trajectories with
+$\mathcal L_{\rm rec} + \overline{\operatorname{Var}_{\rm within}(f_k)/\operatorname{Var}_{\rm total}(f_k)} +
+\overline{C_{kl}^2}_{k\ne l}$, where $f_1,\dots,f_{12}$ are learned additive window functionals (patch averages of a
+small MLP of each latent) and $C$ their correlation matrix; no Lax operator is named (200 steps, 5 hours on one
+runner). It is scored with the conservation spectrum of Section~\ref{sec:probes} on the evaluation splits re-tokenised
+with the fine-tuned encoder. Both criteria fail. For KdV against $E_{0.2}$ the held-out $\lambda_4$ is $0.057$
+$[0.037, 0.104]$ against $0.077$ $[0.050, 0.130]$ (official Ariadne $0.071$ against $0.109$, also overlapping); for
+sine-Gordon against $\phi^4$, which C2 never saw, $\lambda_3$ is $0.406$ against $0.496$ with overlapping intervals,
+while raw patches and PatchVQ still separate the theories. Before training the objective was already nearly met
+(within/total ratio $0.039$ on held-out trajectories, $0.030$ after), because the variance of additive functionals is
+dominated by trajectory identity; C2 lowered $\lambda_4$ at both $\eps$ alike, and the gap the oracle measures
+($\lambda_4 = 0.002$ at $\eps = 0.2$) lies far below the spread of every token representation, raw patches included.
+The fine-tune raised the reconstruction error on held-out KdV windows from $0.88\,\%$ to $2.37\,\%$.
+
 %──────────────────────────────────────────────────────────────────────────────
 \section{Discussion}\label{sec:discussion}
 \input{generated/discussion.tex}

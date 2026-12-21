@@ -307,6 +307,43 @@ error and the L1 dynamic witness. Integrability is visible through Ariadne's
 decoded fields (L1 dynamic witness) but not through its patch-local curve (L2), and given the noise reference, the L1
 pass says little about the curve itself.
 
+## Modification C2: evaluation (confirmatory, 2026-12-21)
+
+Training (Deviation 8): GitHub Actions run 50793869425, 200 steps in 300 min (3.8 s per window per step). On the 6
+held-out KdV trajectories the within/total ratio of the learned functionals was 0.039 at step 0 (untrained heads) and
+0.030 at step 200 (0.018 to 0.054 along the way, no trend); decorrelation 0.55 → 0.54; reconstruction rel-L1
+0.88 % → 2.37 %. Evaluation: the H1–H3 analysis of `scripts/integrability_analyse.py` (`--d 10`, as for the official
+results) on the existing `eval` and kink-theory `eval` splits re-tokenised with the last checkpoint (runs 50864789883
+and 50864795016). Files: `benchmarks/results/integrability/c2_{kdv,kg}/results.json`. A first pair of runs
+(50854316027, 50854321681) used the script default `--d 12` by mistake and is not used.
+
+Held-out λ of the key conservation direction (λ₄ for KdV, λ₃ for the kink theories), with bootstrap 95 % intervals:
+
+| Criterion | Representation | integrable | control | Verdict |
+|---|---|---|---|---|
+| (i) KdV vs $E_{0.2}$ | **C2** | 0.057 [0.037, 0.104] | 0.077 [0.050, 0.130] | **fail** (overlap) |
+| | official Ariadne | 0.071 [0.041, 0.135] | 0.109 [0.076, 0.163] | overlap |
+| | raw patches | 0.087 [0.058, 0.142] | 0.163 [0.120, 0.252] | overlap |
+| | oracle | 0.000 | 0.002 [0.001, 0.003] | disjoint |
+| (ii) sine-Gordon vs φ⁴ | **C2** | 0.406 [0.310, 0.531] | 0.496 [0.345, 0.771] | **fail** (overlap) |
+| | official Ariadne | 0.375 [0.305, 0.462] | 0.391 [0.331, 0.480] | overlap |
+| | raw patches | 0.014 [0.009, 0.024] | 0.123 [0.082, 0.189] | disjoint |
+| | PatchVQ | 0.036 [0.027, 0.050] | 0.216 [0.134, 0.322] | disjoint |
+
+Predicted: (i) uncertain, (ii) likely fail. Raw-patch and untrained-Ariadne values reproduce the official results
+exactly. PatchVQ is refitted on each runner and its k-means is not reproducible between runs (kink theories 0.061 in
+the official and first runner fits, 0.036 here; KdV 0.092 vs 0.121); this affects only that control.
+
+**Interpretation.** C2 fails both criteria. (a) Its objective was nearly met before training: additive functionals of
+KdV windows are already almost constant within a trajectory relative to the spread between trajectories, which is
+dominated by trajectory identity (soliton sizes), so the loss gave little signal. (b) Criterion (i) asks for a gap
+the oracle puts at λ₄ = 0.002, against a spread of 0.04–0.16 for every token representation, raw patches included.
+C2 lowered Ariadne's λ₄ at both ε alike (0.071 → 0.057 and 0.109 → 0.077), which makes everything look more
+conserved without separating the theories. (c) It did not transfer to the kink theories, where Ariadne's failure is
+already known to come from its weak encoding of kink velocity (H1). (d) It cost reconstruction accuracy (rel-L1
+×2.7). A self-supervised, theory-agnostic conservation loss of this form does not make integrability visible in
+Ariadne's tokens.
+
 ## Deviations
 
 Logged in order, each before the evaluation it affects.
