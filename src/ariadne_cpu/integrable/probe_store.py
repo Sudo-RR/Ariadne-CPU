@@ -37,8 +37,15 @@ def field_path(root, split, family, index, eps, system=None) -> Path:
     return Path(root) / f"fields_{physics_key(system)}" / split / name(family, index, eps)
 
 
+def _key_norm(norm) -> dict:
+    """Normalisation as a cache key: floats to 10 significant digits. The calibration fit is recomputed in every
+    process and differs in the last bits between machines (different FFT/BLAS paths), which must not change the
+    directory name: sharded CI jobs on different runners have to agree on it."""
+    return {k: (float(f"{v:.10g}") if isinstance(v, float) else v) for k, v in norm.to_dict().items()}
+
+
 def token_dir(root, tokenizer_tag, norm, system=None) -> Path:
-    k = hashlib.sha256(json.dumps(dict(t=tokenizer_tag, n=norm.to_dict(), p=physics_key(system)),
+    k = hashlib.sha256(json.dumps(dict(t=tokenizer_tag, n=_key_norm(norm), p=physics_key(system)),
                                   sort_keys=True).encode()).hexdigest()[:12]
     return Path(root) / f"tokens_{k}"
 
