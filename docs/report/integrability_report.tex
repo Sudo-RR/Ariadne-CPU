@@ -332,6 +332,46 @@ and statistics are those of Section~\ref{sec:probes}.
 \input{generated/results_kg.tex}
 
 %──────────────────────────────────────────────────────────────────────────────
+\section{The spectral curve}\label{sec:spectral}
+A follow-up study, pre-registered in \texttt{docs/curve\_hypothesis.md} before any spectral quantity was computed,
+asks a more geometric question: is the classical spectral curve encoded in Ariadne's tokens? For KdV, the Hill
+operator $\mathcal L = -\partial_x^2 - u$ on the periodic box $L = 40$ has monodromy
+$M(\lambda) = T_{32}(\lambda)\cdots T_1(\lambda)$, assembled exactly from transfer matrices $T_p$ that depend only on
+$u$ restricted to the $p$-th $4$-sample patch. Its discriminant $\Delta = \operatorname{tr} M$ defines
+$\Gamma = \{\mu^2 = \Delta(\lambda)^2 - 4\}$, and $\Delta(\cdot\,;t)$ is independent of $t$ under KdV. The
+KdV--BBM control $E_\eps$ has no Lax pair: its fields still have a KdV curve, but the curve drifts, and its solitary
+wave is a P\"oschl--Teller well with $\nu(\nu+1) = 2(1 + \eps(4\kappa^2 - 1))$, which is reflectionless only at
+$\eps = 0$. Per probed row we use the quasi-momentum $q = L^{-1}\operatorname{arccosh}(\Delta/2)$ on a grid of 64
+values of $\lambda$ (32 in the bound region, 32 in the continuum), the bound states $\lambda = -\kappa_n^2$ and the
+first 8 gap widths.
+
+Three levels are tested. \textbf{L1} (information): the curve of the decoded field. \textbf{L2} (local,
+compositional): an MLP $g_\theta : z_p \mapsto T_p$ applied to each patch's latent, composed by the exact group law;
+the bar is $2\times$ the same probe on raw $4\times4$ patches. \textbf{L3} (witness): the static AUC of extra bound
+states and gaps in one row (SC3s) and the dynamic AUC of the within-trajectory share of the curve's variance (SC3d),
+KdV against $E_\eps$; the bar is AUC $\ge 0.9$ with the CI lower bound above $0.5$ at $\eps \ge 0.2$.
+
+\subsection{Final evaluation, KdV}
+Fresh split of 700 trajectories at solver step $10^{-3}$, run once. The reference passes its gate: on the evaluated
+KdV trajectories the bound states drift by at most $5.6\times10^{-8}$ (relative) and the 128-point sampled field
+reproduces them to $1.9\times10^{-8}$. The tables below list every row.
+
+\input{generated/spectral_kdv.tex}
+
+\paragraph{Verdicts (Ariadne).} SC1a passes (99.0\,\% of rows have the correct number of bound states, median
+$\kappa$ error $0.13\,\%$). SC1b passes on the pre-registered pooled median ($3.6\,\%$), contrary to the prediction.
+That pass is carried by the controls: on KdV trajectories alone the median relative gap error is $505$, since KdV's
+radiation gaps are about $2\times10^{-6}$ wide and the decoded field opens them to about $10^{-3}$. SC2 fails in both
+regions ($5.2\times$ and $3.7\times$ the raw-patch error; predicted to pass in the bound region). The static witness
+passes at $\eps = 0.2, 0.5, 0.9$, the L1 dynamic witness passes at all three ($0.901$ at $\eps = 0.2$, predicted to
+fail), and the L2 dynamic witness fails at $\eps = 0.2$ ($0.825$). By the interpretation fixed in advance, the curve is
+\emph{encoded only as information}: it is recoverable through the decoder but not present in the tokens'
+patch-local structure. The context-free k-means tokenizer PatchVQ matches or beats Ariadne on every row, so what the
+curve detects is reconstruction accuracy rather than anything specific to Ariadne's representation. The spectral
+codebook (option B), which uses Ariadne's 23-bit budget on transfer-matrix features, passes SC2 in the continuum
+($1.28\times$ raw) but narrowly fails in the bound region ($2.09\times$), and its decoded field fails SC1a (82.6\,\%).
+
+%──────────────────────────────────────────────────────────────────────────────
 \section{Discussion}\label{sec:discussion}
 \input{generated/discussion.tex}
 
@@ -368,6 +408,10 @@ python scripts/integrability_explorer.py --split eval --results benchmarks/resul
     --out benchmarks/results/integrability/eval/explorer.html
 # sine-Gordon vs phi^4: the same scripts with --system kg (codebook / pilot / eval splits,
 #   results in benchmarks/results/integrability/kg_eval, figures in docs/report/figures/kg)
+# spectral curve (Section 7): GitHub Actions workflow .github/workflows/spectral-study.yml, then
+python scripts/spectral_report_tables.py --results benchmarks/results/spectral/eval --tag kdv
+python scripts/spectral_explorer.py --root <downloaded shard caches> --results benchmarks/results/spectral/eval \
+    --out benchmarks/results/spectral/eval/explorer.html
 tectonic docs/report/integrability_report.tex
 \end{verbatim}}
 Code: \texttt{src/ariadne\_cpu/physics/kdv\_bbm.py} (equations), \texttt{src/ariadne\_cpu/integrable/}
