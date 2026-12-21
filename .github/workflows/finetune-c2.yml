@@ -1,0 +1,48 @@
+name: C2 fine-tune (CPU, long)
+
+# Manual only. Modification C2 of the spectral-curve study (docs/curve_hypothesis.md, Section 6): fine-tunes the
+# official Ariadne encoder on fresh KdV (eps = 0) trajectories of the `spectral_train` split with a self-supervised
+# conservation loss (scripts/c2_finetune.py). Fields are regenerated from seeded code on the runner. The fine-tuned
+# checkpoint derives from the CC BY-NC 4.0 weights: it is a run artifact only (retained 30 days), never committed.
+on:
+  workflow_dispatch:
+    inputs:
+      n: {description: "spectral_train trajectories per family: single,pair,mixed (eps = 0)", default: "20,20,30"}
+      n_val: {description: "trajectories held out for validation", default: "6"}
+      batch: {description: "trajectories per step", default: "4"}
+      steps: {description: "maximum steps", default: "1000000"}
+      minutes: {description: "training wall-time budget (minutes, <= 300)", default: "300"}
+      val_every: {description: "validation and checkpoint every n steps", default: "10"}
+      alpha: {description: "weight of the within/total variance ratio", default: "1.0"}
+      beta: {description: "weight of the decorrelation term", default: "1.0"}
+      k: {description: "number of learned functionals", default: "12"}
+      lr: {description: "encoder learning rate", default: "1e-5"}
+
+permissions:
+  contents: read
+
+env:
+  CKPT_SHA256: 6d3738e7af2680d270db579d7ece4c09bf9b7351f23c75abdbd13820fa2348bd
+  UPSTREAM_COMMIT: a982ee125cff0cd341e9638f27ab65c837f6e191
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ariadne
+      - name: Fields (physics only)
+        env: {OMP_NUM_THREADS: "1"}
+        run: |
+          python -u scripts/integrability_build.py --split spectral_train --n "${{ inputs.n }}" --eps 0 \
+            --no-tokens --procs "$(nproc)" 2>&1 | tee fields.log
+      - name: Fine-tune
+        run: |
+          python -u scripts/c2_finetune.py --split spectral_train --n "${{ inputs.n }}" --n-val "${{ inputs.n_val }}" \
+            --batch "${{ inputs.batch }}" --steps "${{ inputs.steps }}" --minutes "${{ inputs.minutes }}" \
+            --val-every "${{ inputs.val_every }}" --alpha "${{ inputs.alpha }}" --beta "${{ inputs.beta }}" \
+            --k "${{ inputs.k }}" --lr "${{ inputs.lr }}" --threads "$(nproc)" --out c2_out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: c2-finetune, path: "c2_out/\nfields.log", retention-days: 30}
