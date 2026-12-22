@@ -413,6 +413,20 @@ dominated by trajectory identity; C2 lowered $\lambda_4$ at both $\eps$ alike, a
 ($\lambda_4 = 0.002$ at $\eps = 0.2$) lies far below the spread of every token representation, raw patches included.
 The fine-tune raised the reconstruction error on held-out KdV windows from $0.88\,\%$ to $2.37\,\%$.
 
+\subsection{Before quantisation: Ariadne's continuous encoder states}
+A further pre-registered study (\texttt{docs/latent\_hypothesis.md}) repeats the rows on which a context-free control
+passes with Ariadne's encoder states instead of its tokens: $z_{\rm pre}\in\R^9$ per patch, the encoder head's output
+that the quantizers round to the token, and $f_c\in\R^{130}$, the patch features after the encoder context; untrained
+Ariadne's states serve as a selectivity control. Kink velocity, which the tokens barely carry ($k$NN $R^2 = 0.11$),
+is read from $z_{\rm pre}$ with $R^2 = 0.970$ (untrained $0.354$). In the patch-local spectral probe $z_{\rm pre}$
+reaches $0.88\times$ and $0.91\times$ the raw-patch error for sine-Gordon (tokens $1.98\times$, $2.20\times$) and
+$2.02\times$, $2.06\times$ for KdV (tokens $5.2\times$, $3.7\times$; bar $2\times$). The blind conservation spectrum
+still fails with every encoder state ($\lambda_3$ $0.31$ vs $0.42$ for pooled $z_{\rm pre}$, overlapping). By the
+reading fixed in advance, kink velocity and the sine-Gordon curve \emph{reach} Ariadne's encoder and are lost in
+quantisation; the KdV curve is nearly present before it. Since $z_{\rm pre}$ follows the encoder's message passing,
+each patch's state also carries its neighbours, which raw patches do not; $f_c$ of untrained Ariadne carries kink
+velocity as well ($R^2 = 0.992$), so only the $z_{\rm pre}$ result is selective.
+
 %──────────────────────────────────────────────────────────────────────────────
 \section{Discussion}\label{sec:discussion}
 \input{generated/discussion.tex}

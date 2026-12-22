@@ -47,6 +47,46 @@ freshly regenerated splits with the existing seeds, and analysed once. Nine verd
 LA2 × 2 features, LA3 × 4 regions) plus the controls; no correction for multiple comparisons is applied, and all are
 reported, passes and failures alike. Thresholds are those of the original rows and are frozen here.
 
+## Results (confirmatory, 2026-12-22)
+
+Runs on GitHub Actions, once each: LA1/LA2 run 50923729540 (kink-theory `eval`, 280 trajectories, analysis 37 s);
+LA3 runs 50924055683 (KdV `spectral`, 700 trajectories) and 50924061779 (kink-theory `spectral`, 280). Files:
+`benchmarks/results/latent/kg/results.json`, `benchmarks/results/spectral/{eval_latents, sg_eval_latents}/
+{results.json, latent_la3.json}`. The token-level rows recomputed in the same runs reproduce the frozen verdicts
+(SC1–SC4 and H1 unchanged; raw patches identical to the last digit).
+
+| Row | Feature | Result | Untrained control | Verdict |
+|---|---|---|---|---|
+| LA1 | $z_{\text{pre}}$ pooled | $\lambda_3$ 0.310 [0.260, 0.404] vs 0.420 [0.380, 0.482] | 0.413 vs 0.428 | **fail** (overlap) |
+| LA1 | $f_c$ mean | 0.390 [0.312, 0.482] vs 0.255 [0.197, 0.352] | 0.491 vs 0.474 | **fail** (overlap; φ⁴ lower) |
+| LA2 | $z_{\text{pre}}$ | kNN $R^2$ **0.970** (both theories) | 0.354 | **pass**, selective |
+| LA2 | $f_c$ | $R^2$ 0.970 | **0.992** | pass, **not selective** (does not count) |
+| LA3 KdV | $z_{\text{pre}}$, $\Lambda_b$ | $3.0\times10^{-3}$ = **2.02** × raw | $5.6\times10^{-3}$ (disjoint) | **fail** (narrowly) |
+| LA3 KdV | $z_{\text{pre}}$, $\Lambda_c$ | $2.9\times10^{-4}$ = **2.06** × raw | $5.1\times10^{-4}$ (disjoint) | **fail** (narrowly) |
+| LA3 kink | $z_{\text{pre}}$, $Z_b$ | $2.1\times10^{-2}$ = **0.88** × raw | $4.7\times10^{-2}$ (disjoint) | **pass** |
+| LA3 kink | $z_{\text{pre}}$, $Z_c$ | $3.2\times10^{-3}$ = **0.91** × raw | $8.5\times10^{-3}$ (disjoint) | **pass** |
+
+For comparison, the token latent $z$ in the same runs: LA2 $R^2$ 0.106; LA3 KdV 5.2 × / 3.7 × raw, kink 1.98 × /
+2.20 × raw; LA1 0.374 vs 0.391.
+
+**Interpretation (fixed in advance).** Where $z_{\text{pre}}$ passes and $z$ failed, the information reaches the
+encoder and is **lost in quantisation**. That is the case for kink velocity (from $R^2$ 0.97 to 0.11) and for the
+sine-Gordon curve in the patch-local probe (from 0.9 × to about 2 × raw). For KdV the curve is nearly present before
+quantisation (2.0 × raw against 5.2 × / 3.7 × for $z$), just outside the bar. The blind conservation spectrum fails
+with every encoder state: the additive (pooled) functionals of the encoder do not separate the theories, before or
+after quantisation, while those of raw patches do.
+
+**Caveats.** (i) $z_{\text{pre}}$ is computed after the encoder's context (message-passing) layers, as $z$ is, so
+each patch's state already carries information from neighbouring patches; raw patches and PatchVQ do not. Beating
+the raw-patch bar (kink LA3) is therefore partly a context effect, which plausibly supplies the time derivative
+$\chi_t$ that the sine-Gordon operator needs. (ii) $f_c$ of untrained Ariadne carries kink velocity even better
+than the trained encoder, so 130 random features of a patch and its neighbours suffice; only $z_{\text{pre}}$ is a
+selective result. (iii) Nine verdicts, no multiple-comparison correction (as pre-registered).
+
 ## Deviations
 
-None yet.
+1. **Reference values misquoted (2026-12-22, after the results; no rule affected).** The "token result" column of
+   LA2 quoted Ariadne 0.18 / 0.10 and PatchVQ 0.846. Those are the H1 *code lookup* $R^2$ (and an older pooled
+   value); the kNN $R^2$ that LA2's rule uses were, in `benchmarks/results/integrability/kg_eval/results.json`,
+   Ariadne 0.100, PatchVQ 0.962, raw 0.986 for both theories (single windows of the two theories are identical by
+   construction). The threshold ($R^2 \ge 0.80$ for both theories) and every verdict are unchanged.
