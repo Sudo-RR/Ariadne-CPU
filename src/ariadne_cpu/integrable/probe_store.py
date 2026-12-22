@@ -98,9 +98,12 @@ def latent_path(tokdir, split, family, index, eps) -> Path:
     return Path(tokdir) / "latents" / split / name(family, index, eps)
 
 
-def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=None, latents=None) -> Path:
+def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=None, latents=None,
+                 transpose=False) -> Path:
     """latents: None, 'mean' or 'full' -- also store the encoder states of the same model call (latent_path):
-    zpre (n, 1024, 9) float32 and fc_mean (n, 130) float32, plus fc (n, 1024, 130) float16 for 'full'."""
+    zpre (n, 1024, 9) float32 and fc_mean (n, 130) float32, plus fc (n, 1024, 130) float16 for 'full'.
+    transpose: encode every window with t on axis 0 (docs/orientation_hypothesis.md); use a separate tokdir."""
+    tr = (lambda a: np.ascontiguousarray(a.T)) if transpose else np.ascontiguousarray
     p = Path(tokdir) / split / name(family, index, eps)
     lp = latent_path(tokdir, split, family, index, eps)
     if p.is_file() and (latents is None or lp.is_file()):
@@ -110,7 +113,7 @@ def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=No
     out = {k: np.zeros((n, 1024), np.int16) for k in ("morph", "amp", "cf_morph", "cf_amp")}
     lat = {}
     for k in range(n):
-        w = np.ascontiguousarray(f["u"][:, k * W:(k + 1) * W])
+        w = tr(f["u"][:, k * W:(k + 1) * W])
         if latents:
             st = codec.encode_states(w, normalisation=norm)
             out["morph"][k], out["amp"][k] = st["morph"], st["amp"]
@@ -122,7 +125,7 @@ def build_tokens(root, tokdir, codec, norm, split, family, index, eps, system=No
             e = codec.encode(w, normalisation=norm, axes=("x", "t"))
             out["morph"][k], out["amp"][k] = e.morph, e.amp
         if f["cf_valid"][k]:
-            e = codec.encode(np.ascontiguousarray(f["cf"][k]), normalisation=norm, axes=("x", "t"))
+            e = codec.encode(tr(f["cf"][k]), normalisation=norm, axes=("x", "t"))
             out["cf_morph"][k], out["cf_amp"][k] = e.morph, e.amp
     _atomic_savez(p, **out)
     if latents:

@@ -8,6 +8,7 @@ on:
     inputs:
       n: {description: "trajectories per family: single,pair,mixed", default: "40,40,60"}
       shards: {description: "parallel jobs (<= 16)", default: "8"}
+      transpose: {description: "B1: encode windows with t on axis 0 (docs/orientation_hypothesis.md)", type: boolean, default: false}
 
 permissions:
   contents: read
@@ -59,7 +60,8 @@ jobs:
       - name: Fields, tokens and encoder states
         run: |
           python -u scripts/integrability_build.py --system kg --split eval --n "${{ inputs.n }}" --latents \
-            --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)" --procs "$(nproc)"
+            --shard "${{ matrix.k }}/${{ inputs.shards }}" --threads "$(nproc)" --procs "$(nproc)" \
+            ${{ inputs.transpose && '--transpose' || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: shard-${{ matrix.k }}
@@ -82,12 +84,13 @@ jobs:
         run: |
           set -o pipefail
           python -u scripts/latent_analyse.py --system kg --split eval --threads "$(nproc)" --d 10 \
-            --out benchmarks/results/latent/kg 2>&1 | tee analyse_stdout.log
+            ${{ inputs.transpose && '--transpose' || '' }} \
+            --out "benchmarks/results/latent/kg${{ inputs.transpose && '_T' || '' }}" 2>&1 | tee analyse_stdout.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: results-latent-kg
+          name: results-latent-kg${{ inputs.transpose && '_T' || '' }}
           retention-days: 30
           path: |
-            benchmarks/results/latent/kg
+            benchmarks/results/latent/kg${{ inputs.transpose && '_T' || '' }}
             analyse_stdout.log

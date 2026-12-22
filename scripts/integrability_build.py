@@ -61,6 +61,8 @@ def main():
     ap.add_argument("--root", default=".cache/ariadne_cpu/integrability")
     ap.add_argument("--checkpoint", default=os.environ.get("ARIADNE_CPU_CHECKPOINT",
                                                            "upstream/ariadne/weights/ariadne_final.pt"))
+    ap.add_argument("--transpose", action="store_true",
+                    help="encode windows with t on axis 0 (separate token dirs and manifest *_T.json)")
     ap.add_argument("--latents", action="store_true",
                     help="also store encoder states (zpre, fc mean; full fc for single windows) with the tokens")
     ap.add_argument("--allow-unknown-checkpoint", action="store_true",
@@ -106,18 +108,19 @@ def main():
 
     if not a.no_tokens:
         for tname, codec in tokenizers(a.tokenizers.split(","), a.checkpoint, a.threads, a.allow_unknown_checkpoint):
-            tokdir = probe_store.token_dir(root, codec.checkpoint_sha256, norm, sysarg)
+            tokdir = probe_store.token_dir(root, codec.checkpoint_sha256 + ("-T" if a.transpose else ""), norm, sysarg)
             t1 = time.perf_counter()
             for k, (_, fam, i, e) in enumerate(todo, 1):
                 lat = ("full" if fam == "single" else "mean") if a.latents else None
-                probe_store.build_tokens(root, tokdir, codec, norm, a.split, fam, i, e, sysarg, latents=lat)
+                probe_store.build_tokens(root, tokdir, codec, norm, a.split, fam, i, e, sysarg, latents=lat,
+                                         transpose=a.transpose)
                 if k % 25 == 0 or k == len(todo):
                     print(f"[tokens:{tname}] {k}/{len(todo)}  {time.perf_counter() - t1:.0f} s", flush=True)
             manifest["tokenizers"][tname] = dict(dir=str(tokdir), checkpoint_sha256=codec.checkpoint_sha256)
             timing[f"tokens_{tname}_s"] = time.perf_counter() - t1
     manifest["timing"] = timing
     prefix = "" if a.system == "kdv" else f"{a.system}_"
-    mpath = root / f"manifest_{prefix}{a.split}.json"
+    mpath = root / f"manifest_{prefix}{a.split}{'_T' if a.transpose else ''}.json"
     if mpath.is_file():                                   # keep tokenizers recorded by earlier runs (--no-tokens)
         old = json.loads(mpath.read_text()).get("tokenizers", {})
         manifest["tokenizers"] = {**old, **manifest["tokenizers"]}

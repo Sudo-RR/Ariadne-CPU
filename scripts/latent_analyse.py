@@ -35,7 +35,7 @@ def latents(R, split, fam, i, e):
     return {m: probe_store.load_latents(R.dirs[TOK[m]], split, fam, i, e) for m in TOK}
 
 
-def core_mask(R, f, k, eps):
+def core_mask(R, f, k, eps, transpose=False):
     """H1's core patches of window k (integrability_analyse.h1), and the target."""
     xp = pd.window_centre_x()
     t = (np.arange(k * pd.W, (k + 1) * pd.W) + 0.5) * pd.DT_ROW
@@ -44,10 +44,10 @@ def core_mask(R, f, k, eps):
     for xs, w in paths:
         dist = np.abs((xp[:, None] - xs[None, :] + pd.L / 2) % pd.L - pd.L / 2)
         core |= dist < 0.5 * w
-    return core.reshape(-1), target
+    return (core.T if transpose else core).reshape(-1), target            # leaf = (axis-0 block) * 32 + axis-1 block
 
 
-def la2(R, split, n, eps_list):
+def la2(R, split, n, eps_list, transpose=False):
     res = {}
     for eps in eps_list:
         rec = defaultdict(list)
@@ -55,8 +55,8 @@ def la2(R, split, n, eps_list):
             f, toks = IA.load_traj(R, split, "single", i, eps)
             L = latents(R, split, "single", i, eps)
             for k, U in enumerate(IA.windows_of(f)):
-                core, target = core_mask(R, f, k, eps)
-                reps = R.window(R.norm.forward(U), toks, k)
+                core, target = core_mask(R, f, k, eps, transpose)
+                reps = R.window(R.norm.forward(U.T if transpose else U), toks, k)
                 rec["traj"].append(np.full(core.sum(), i))
                 rec["y"].append(np.full(core.sum(), target))
                 for r in ("ariadne", "raw", "patchvq"):
@@ -81,7 +81,7 @@ def la2(R, split, n, eps_list):
     return res
 
 
-def la1(R, split, counts, eps_list, d):
+def la1(R, split, counts, eps_list, d, transpose=False):
     D = defaultdict(list)
     for eps in eps_list:
         for fam in ("pair", "mixed"):
@@ -89,7 +89,7 @@ def la1(R, split, counts, eps_list, d):
                 f, toks = IA.load_traj(R, split, fam, i, eps)
                 L = latents(R, split, fam, i, eps)
                 for k, U in enumerate(IA.windows_of(f)):
-                    reps = R.window(R.norm.forward(U), toks, k)
+                    reps = R.window(R.norm.forward(U.T if transpose else U), toks, k)
                     D["eps"].append(eps)
                     D["group"].append(f"{fam}{i}")
                     D["index"].append(i)
@@ -161,19 +161,20 @@ def main():
     ap.add_argument("--d", type=int, default=10)
     ap.add_argument("--out")
     ap.add_argument("--la3", help="score LA3 from this spectral results folder instead")
+    ap.add_argument("--transpose", action="store_true", help="B1: windows built with --transpose (manifest *_T.json)")
     a = ap.parse_args()
     if a.la3:
         return la3(a.la3)
     root = Path(a.root)
     prefix = "" if a.system == "kdv" else f"{a.system}_"
-    man = json.loads((root / f"manifest_{prefix}{a.split}.json").read_text())
+    man = json.loads((root / f"manifest_{prefix}{a.split}{'_T' if a.transpose else ''}.json").read_text())
     R = IA.Reps(root, man, a.checkpoint, a.threads)
     eps_list = man["eps"]
     t0 = time.perf_counter()
-    l2 = la2(R, a.split, man["counts"]["single"], eps_list)
-    l1 = la1(R, a.split, man["counts"], eps_list, a.d)
-    res = dict(system=a.system, split=a.split, counts=man["counts"], eps=eps_list, LA1=l1, LA2=l2,
-               verdicts=verdicts(l1, l2, eps_list), seconds=time.perf_counter() - t0)
+    l2 = la2(R, a.split, man["counts"]["single"], eps_list, a.transpose)
+    l1 = la1(R, a.split, man["counts"], eps_list, a.d, a.transpose)
+    res = dict(system=a.system, split=a.split, transpose=a.transpose, counts=man["counts"], eps=eps_list,
+               LA1=l1, LA2=l2, verdicts=verdicts(l1, l2, eps_list), seconds=time.perf_counter() - t0)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(IA._jsonable(res), indent=1))

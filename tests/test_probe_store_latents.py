@@ -34,3 +34,19 @@ def test_latents_stored_with_identical_tokens(tmp_path, monkeypatch):
     # 'mean' omits the full fc; an existing token file without latents is rebuilt when latents are requested
     probe_store.build_tokens(tmp_path, tok_a, FakeCodec(), None, "s", "single", 0, 0.0, latents="mean")
     assert set(probe_store.load_latents(tok_a, "s", "single", 0, 0.0)) == {"zpre", "fc_mean"}
+
+
+def test_transpose_encodes_the_transposed_window(tmp_path, monkeypatch):
+    u = np.zeros((128, 128), np.float32)
+    u[0, :] = 1.0                                       # axis 0 = x: one hot spatial row
+    seen = []
+
+    class Spy(FakeCodec):
+        def encode(self, w, normalisation=None, axes=None):
+            seen.append(w.copy())
+            return super().encode(w)
+
+    field = dict(u=u, cf_valid=np.zeros(1, bool), cf=np.zeros((1, 128, 128), np.float32))
+    monkeypatch.setattr(probe_store, "load_field", lambda *a, **k: field)
+    probe_store.build_tokens(tmp_path, tmp_path / "t", Spy(), None, "s", "single", 0, 0.0, transpose=True)
+    assert (seen[0] == u.T).all() and seen[0].flags["C_CONTIGUOUS"]
